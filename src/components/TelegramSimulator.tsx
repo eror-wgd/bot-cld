@@ -1052,7 +1052,7 @@ export const TelegramSimulator: React.FC = () => {
                   <p className="text-xs text-slate-300 leading-6">
                     📝 لطفاً یک نام دلخواه برای فایل کانفیگ ارسال کنید:
                     <br />• کمتر از ۱۶ کاراکتر (۱ تا ۱۵ حرف)
-                    <br />• فقط حروف انگلیسی کوچک و بزرگ (a-z, A-Z) و اعداد (0-9)
+                    <br />• فقط حروف انگلیسی (a-z, A-Z)، اعداد (0-9) و کاراکترهای <code className="font-mono">-</code> و <code className="font-mono">_</code> و <code className="font-mono">.</code>
                     <br />• بدون فاصله (Space)
                   </p>
                 </div>
@@ -1391,7 +1391,7 @@ export const TelegramSimulator: React.FC = () => {
             onChange={(e) => setTextInput(e.target.value)}
             placeholder={
               screen.kind === 'wg_name'
-                ? 'نام کانفیگ (مثلاً QA2720 — زیر ۱۶ حرف، بدون فاصله)...'
+                ? 'نام کانفیگ (مثلاً QA-27.20_1 — زیر ۱۶ حرف، بدون فاصله)...'
                 : 'پیام یا /start را بنویسید...'
             }
             className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-500"

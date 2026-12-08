@@ -159,7 +159,7 @@ const COLS = 3;
 const ROWS_PER_PAGE = 10;
 const PAGE_SIZE = COLS * ROWS_PER_PAGE;
 
-const NAME_REGEX = /^[A-Za-z0-9]{1,15}$/;
+const NAME_REGEX = /^[A-Za-z0-9._-]{1,15}$/;
 const TOKEN_REGEX = /^\d{6,15}:[A-Za-z0-9_-]{20,}$/;
 const NUMERIC_ID_REGEX = /^\d{4,20}$/;
 const KV_CONFIG_KEY = 'PANEL_CONFIG_V1';
@@ -671,7 +671,7 @@ function getWgNamePromptView(errorText = '') {
       `${prefix}🛡️ <b>ساخت کانفیگ وایرگارد — مرحله ۱ از ۳</b>\n\n` +
       '📝 لطفاً یک نام دلخواه برای فایل کانفیگ ارسال کنید:\n' +
       '<blockquote>• کمتر از ۱۶ کاراکتر (۱ تا ۱۵ حرف)\n' +
-      '• فقط حروف انگلیسی کوچک و بزرگ (a-z, A-Z) و اعداد (0-9)\n' +
+      '• فقط حروف انگلیسی (a-z, A-Z)، اعداد (0-9) و کاراکترهای <code>-</code> و <code>_</code> و <code>.</code>\n' +
       '• بدون فاصله (Space)</blockquote>',
     keyboard: [
       [{ text: '🎲 انتخاب نام تصادفی خودکار', callback_data: 'w:rn', style: 'primary' }],
@@ -1141,11 +1141,17 @@ async function handleTelegramUpdate(token, update, cfg, env) {
     await tgApi(token, 'deleteMessage', { chat_id: chatId, message_id: msg.message_id });
 
     const isAwaitingName = state?.mode === 'await_wg_name';
-    const isColdIsolateValidName = !state && Boolean(text) && !text.startsWith('/') && NAME_REGEX.test(text);
+    const isColdIsolateValidName =
+      !state &&
+      Boolean(text) &&
+      !text.startsWith('/') &&
+      NAME_REGEX.test(text) &&
+      !/^\.+$/.test(text);
 
     if (isAwaitingName || isColdIsolateValidName) {
-      if (!NAME_REGEX.test(text)) {
-        let errorReason = 'نام باید زیر ۱۶ حرف و فقط شامل حروف انگلیسی و اعداد بدون فاصله باشد.';
+      if (!NAME_REGEX.test(text) || /^\.+$/.test(text)) {
+        let errorReason =
+          'نام باید زیر ۱۶ حرف و فقط شامل حروف انگلیسی، اعداد و کاراکترهای - و _ و . بدون فاصله باشد.';
         if (/\s/.test(text)) {
           errorReason = 'نام کانفیگ نباید دارای فاصله (Space) باشد.';
         } else if (text.length >= 16) {

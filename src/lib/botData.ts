@@ -186,7 +186,7 @@ export const FREE_DNS_OPTIONS: DnsProviderOption[] = WG_DNS_OPTIONS.filter(
   (d) => !d.isPro
 );
 
-export const CONFIG_NAME_REGEX = /^[A-Za-z0-9]{1,15}$/;
+export const CONFIG_NAME_REGEX = /^[A-Za-z0-9._-]{1,15}$/;
 
 export function validateConfigName(raw: string): {
   valid: boolean;
@@ -203,8 +203,12 @@ export function validateConfigName(raw: string): {
   if (sanitized.length >= 16) {
     return { valid: false, reason: 'طول نام باید کمتر از ۱۶ کاراکتر (حداکثر ۱۵ حرف) باشد.', sanitized };
   }
-  if (!CONFIG_NAME_REGEX.test(sanitized)) {
-    return { valid: false, reason: 'فقط از حروف انگلیسی (a-z, A-Z) و اعداد انگلیسی (0-9) استفاده کنید.', sanitized };
+  if (!CONFIG_NAME_REGEX.test(sanitized) || /^\.+$/.test(sanitized)) {
+    return {
+      valid: false,
+      reason: 'فقط از حروف انگلیسی (a-z, A-Z)، اعداد (0-9) و کاراکترهای - و _ و . استفاده کنید.',
+      sanitized,
+    };
   }
   return { valid: true, sanitized };
 }
