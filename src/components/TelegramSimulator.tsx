@@ -7,9 +7,12 @@ import {
   Copy,
   Download,
   FileCode2,
+  Plus,
   RotateCcw,
   Send,
   Shield,
+  Trash2,
+  UserCheck,
 } from 'lucide-react';
 import {
   COUNTRIES,
@@ -33,7 +36,13 @@ type ScreenState =
   | { kind: 'dns_country'; page: number }
   | { kind: 'dns_provider'; cIdx: number; dPage: number; v6: 0 | 1 }
   | { kind: 'dns_confirm'; cIdx: number; dIdx: number; v6: 0 | 1 }
-  | { kind: 'dns_done'; cIdx: number; dIdx: number; v6: 0 | 1; result: DnsResult };
+  | { kind: 'dns_done'; cIdx: number; dIdx: number; v6: 0 | 1; result: DnsResult }
+  | { kind: 'unauthorized'; userId: string };
+
+interface BotAdminSim {
+  id: string;
+  name: string;
+}
 
 interface TraceLog {
   id: number;
@@ -42,7 +51,7 @@ interface TraceLog {
   detail: string;
 }
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 30;
 
 type TgBtnStyle = 'default' | 'primary' | 'success' | 'danger';
 
@@ -66,6 +75,12 @@ export const TelegramSimulator: React.FC = () => {
   const [generatedFile, setGeneratedFile] = useState<WireGuardResult | null>(null);
   const [quoteExpanded, setQuoteExpanded] = useState(true);
   const [lastCallback, setLastCallback] = useState('/start');
+  const [admins, setAdmins] = useState<BotAdminSim[]>([
+    { id: '8398949013', name: 'ادمین اصلی' },
+  ]);
+  const [activeUserId, setActiveUserId] = useState('8398949013');
+  const [newAdminName, setNewAdminName] = useState('');
+  const [newAdminId, setNewAdminId] = useState('');
   const [trace, setTrace] = useState<TraceLog[]>([
     {
       id: 1,
@@ -74,6 +89,9 @@ export const TelegramSimulator: React.FC = () => {
       detail: 'ارسال پیام واحد منوی اصلی (msg_id: 104)',
     },
   ]);
+
+  const isAuthorizedUser =
+    admins.length > 0 && admins.some((a) => a.id === activeUserId);
 
   const pushTrace = (
     method: TraceLog['method'],
@@ -88,14 +106,24 @@ export const TelegramSimulator: React.FC = () => {
   };
 
   const resetBot = () => {
-    setScreen({ kind: 'home' });
     setGeneratedFile(null);
     setTextInput('');
+    if (!isAuthorizedUser) {
+      setScreen({ kind: 'unauthorized', userId: activeUserId });
+      pushTrace('sendMessage', '/start', `مسدودسازی کاربر غیرمجاز (${activeUserId})`);
+      return;
+    }
+    setScreen({ kind: 'home' });
     pushTrace('sendMessage', '/start', 'بازنشانی ربات به منوی اصلی');
   };
 
   const handleCallback = (cb: string) => {
     if (cb === 'noop') return;
+    if (!isAuthorizedUser) {
+      setScreen({ kind: 'unauthorized', userId: activeUserId });
+      pushTrace('sendMessage', cb, `کاربر ${activeUserId} در لیست ادمین‌ها نیست`);
+      return;
+    }
 
     if (cb === 'm:home') {
       setScreen({ kind: 'home' });
@@ -215,6 +243,12 @@ export const TelegramSimulator: React.FC = () => {
       return;
     }
 
+    if (!isAuthorizedUser) {
+      setScreen({ kind: 'unauthorized', userId: activeUserId });
+      pushTrace('sendMessage', 'unauthorized', `رد درخواست از کاربر ${activeUserId}`);
+      return;
+    }
+
     if (screen.kind === 'wg_name') {
       const check = validateConfigName(raw);
       if (!check.valid) {
@@ -259,9 +293,33 @@ export const TelegramSimulator: React.FC = () => {
     URL.revokeObjectURL(url);
   };
 
+  const addSimAdmin = (e: React.FormEvent) => {
+    e.preventDefault();
+    const id = newAdminId.trim();
+    const name = newAdminName.trim() || 'ادمین جدید';
+    if (!/^\d{4,20}$/.test(id)) return;
+    setAdmins((prev) => {
+      const exists = prev.find((a) => a.id === id);
+      if (exists) return prev.map((a) => (a.id === id ? { id, name } : a));
+      return [...prev, { id, name }];
+    });
+    setActiveUserId(id);
+    setNewAdminId('');
+    setNewAdminName('');
+    setScreen({ kind: 'home' });
+  };
+
+  const removeSimAdmin = (id: string) => {
+    setAdmins((prev) => prev.filter((a) => a.id !== id));
+  };
+
   const cbByteLength = new TextEncoder().encode(lastCallback).length;
 
   const renderInlineButtons = () => {
+    if (screen.kind === 'unauthorized') {
+      return null;
+    }
+
     if (screen.kind === 'home') {
       return (
         <div className="space-y-1.5">
@@ -313,13 +371,13 @@ export const TelegramSimulator: React.FC = () => {
 
       return (
         <div className="space-y-1.5">
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-3 gap-1">
             {slice.map((c, idx) => (
               <button
                 key={start + idx}
                 type="button"
                 onClick={() => handleCallback(`w:d:${screen.name}:${start + idx}:0:1`)}
-                className={`truncate rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass(c.isPro ? 'primary' : 'default')}`}
+                className={`truncate rounded-lg px-1.5 py-2 text-[10px] font-medium transition-colors ${btnStyleClass(c.isPro ? 'primary' : 'default')}`}
                 title={c.label}
               >
                 {c.label}
@@ -390,7 +448,7 @@ export const TelegramSimulator: React.FC = () => {
               ? '🟢 IPv6: روشن (کلیک برای خاموش کردن)'
               : '🔴 IPv6: خاموش (کلیک برای روشن کردن)'}
           </button>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-3 gap-1">
             {slice.map((d, idx) => (
               <button
                 key={start + idx}
@@ -400,7 +458,7 @@ export const TelegramSimulator: React.FC = () => {
                     `w:r:${screen.name}:${screen.cIdx}:${start + idx}:${screen.v6}`
                   )
                 }
-                className={`truncate rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass(
+                className={`truncate rounded-lg px-1.5 py-2 text-[10px] font-medium transition-colors ${btnStyleClass(
                   d.isPro ? 'primary' : 'default'
                 )}`}
                 title={d.label}
@@ -561,13 +619,13 @@ export const TelegramSimulator: React.FC = () => {
 
       return (
         <div className="space-y-1.5">
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-3 gap-1">
             {slice.map((c, idx) => (
               <button
                 key={start + idx}
                 type="button"
                 onClick={() => handleCallback(`d:d:${start + idx}:0:1`)}
-                className={`truncate rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass(
+                className={`truncate rounded-lg px-1.5 py-2 text-[10px] font-medium transition-colors ${btnStyleClass(
                   c.isPro ? 'primary' : 'default'
                 )}`}
                 title={c.label}
@@ -629,7 +687,7 @@ export const TelegramSimulator: React.FC = () => {
               ? '🟢 IPv6: روشن (نسل ۴ + نسل ۶)'
               : '🔴 IPv6: خاموش (فقط نسل ۴)'}
           </button>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="grid grid-cols-3 gap-1">
             {slice.map((d, idx) => (
               <button
                 key={start + idx}
@@ -637,7 +695,7 @@ export const TelegramSimulator: React.FC = () => {
                 onClick={() =>
                   handleCallback(`d:r:${screen.cIdx}:${start + idx}:${screen.v6}`)
                 }
-                className={`truncate rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('default')}`}
+                className={`truncate rounded-lg px-1.5 py-2 text-[10px] font-medium transition-colors ${btnStyleClass('default')}`}
                 title={d.label}
               >
                 {d.label}
@@ -955,6 +1013,21 @@ export const TelegramSimulator: React.FC = () => {
                   : 'bg-slate-800 border-slate-700/80'
               }`}
             >
+              {screen.kind === 'unauthorized' && (
+                <div className="space-y-2">
+                  <div className="font-bold text-rose-400">⛔ دسترسی غیرمجاز</div>
+                  <p className="text-xs text-slate-300 leading-6">
+                    آیدی عددی شما در لیست ادمین‌های ربات ثبت نشده است.
+                  </p>
+                  <div className="text-xs text-slate-300">
+                    آیدی شما:{' '}
+                    <code className="px-1.5 py-0.5 rounded bg-slate-900 text-sky-300 font-mono">
+                      {screen.userId}
+                    </code>
+                  </div>
+                </div>
+              )}
+
               {screen.kind === 'home' && (
                 <div className="space-y-2">
                   <div className="font-bold text-white">⚡ PICKO PING SERVICE</div>
@@ -1168,33 +1241,37 @@ export const TelegramSimulator: React.FC = () => {
                   <div>𝘿𝙣𝙨 𝘾𝙤𝙙𝙚</div>
                   <div>𝖯𝗂𝗇𝗀 𝗋𝖺𝗇𝗀𝖾 ２０ᵐˢ &amp;８０ᵐˢ</div>
 
-                  {/* Tap-to-copy DNS blocks matching exact template */}
-                  <div className="space-y-2 pt-1">
-                    <div className="space-y-1">
-                      <div className="text-xs">𝐼℘ꪜ-⁴   dns</div>
+                  {/* Exact Inline Replacement matching template: 𝐼℘ꪜ-⁴   <code>IP</code> */}
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs whitespace-pre">𝐼℘ꪜ-⁴   </span>
                       <button
                         type="button"
                         onClick={() => copyCode('p4', screen.result.primaryDnsIp)}
-                        className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-950/60 hover:bg-slate-950/80 border border-white/20 font-mono text-sky-200 transition-colors"
+                        title="Tap to copy Primary IPv4"
+                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-950/65 hover:bg-slate-950/90 border border-white/20 font-mono text-sky-200 transition-colors"
                       >
                         <span>{screen.result.primaryDnsIp}</span>
-                        <span className="text-[10px] text-slate-300">
-                          {copiedKey === 'p4' ? 'Copied ✓' : 'Primary'}
-                        </span>
+                        {copiedKey === 'p4' && (
+                          <span className="text-[10px] text-emerald-300">✓</span>
+                        )}
                       </button>
                     </div>
 
-                    <div className="space-y-1">
-                      <div className="text-xs">𝐼℘ꪜ-⁴   dns</div>
+                    <div className="text-xs tracking-wide opacity-90">〰〰</div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs whitespace-pre">𝐼℘ꪜ-⁴   </span>
                       <button
                         type="button"
                         onClick={() => copyCode('g4', screen.result.generatedIpv4)}
-                        className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-950/60 hover:bg-slate-950/80 border border-white/20 font-mono text-sky-200 transition-colors"
+                        title="Tap to copy Secondary IPv4"
+                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-950/65 hover:bg-slate-950/90 border border-white/20 font-mono text-sky-200 transition-colors"
                       >
                         <span>{screen.result.generatedIpv4}</span>
-                        <span className="text-[10px] text-slate-300">
-                          {copiedKey === 'g4' ? 'Copied ✓' : 'Tap to copy'}
-                        </span>
+                        {copiedKey === 'g4' && (
+                          <span className="text-[10px] text-emerald-300">✓</span>
+                        )}
                       </button>
                     </div>
 
@@ -1203,30 +1280,36 @@ export const TelegramSimulator: React.FC = () => {
                         <div className="text-xs tracking-wide opacity-90">
                           〰➰〰〰➰〰〰➰〰〰➰
                         </div>
-                        <div className="space-y-1">
-                          <div className="text-xs">𝐼℘ꪜ-⁶   dns</div>
+
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs whitespace-pre">𝐼℘ꪜ-⁶   </span>
                           <button
                             type="button"
                             onClick={() => copyCode('v6a', screen.result.ipv6Alpha!)}
-                            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-950/60 hover:bg-slate-950/80 border border-white/20 font-mono text-sky-200 transition-colors"
+                            title="Tap to copy IPv6 #1"
+                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-950/65 hover:bg-slate-950/90 border border-white/20 font-mono text-sky-200 transition-colors max-w-full"
                           >
                             <span className="truncate">{screen.result.ipv6Alpha}</span>
-                            <span className="text-[10px] text-slate-300 shrink-0">
-                              {copiedKey === 'v6a' ? 'Copied ✓' : 'Tap to copy'}
-                            </span>
+                            {copiedKey === 'v6a' && (
+                              <span className="text-[10px] text-emerald-300 shrink-0">✓</span>
+                            )}
                           </button>
                         </div>
-                        <div className="space-y-1">
-                          <div className="text-xs">𝐼℘ꪜ-⁶   dns</div>
+
+                        <div className="text-xs tracking-wide opacity-90">〰〰</div>
+
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-xs whitespace-pre">𝐼℘ꪜ-⁶   </span>
                           <button
                             type="button"
                             onClick={() => copyCode('v6b', screen.result.ipv6Beta!)}
-                            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-950/60 hover:bg-slate-950/80 border border-white/20 font-mono text-sky-200 transition-colors"
+                            title="Tap to copy IPv6 #2"
+                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-950/65 hover:bg-slate-950/90 border border-white/20 font-mono text-sky-200 transition-colors max-w-full"
                           >
                             <span className="truncate">{screen.result.ipv6Beta}</span>
-                            <span className="text-[10px] text-slate-300 shrink-0">
-                              {copiedKey === 'v6b' ? 'Copied ✓' : 'Tap to copy'}
-                            </span>
+                            {copiedKey === 'v6b' && (
+                              <span className="text-[10px] text-emerald-300 shrink-0">✓</span>
+                            )}
                           </button>
                         </div>
                       </>
@@ -1386,15 +1469,112 @@ export const TelegramSimulator: React.FC = () => {
           </div>
         </div>
 
+        {/* Admin Whitelist Access Simulator */}
+        <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-sky-600" />
+              <span>تست دسترسی ادمین‌های ربات</span>
+            </h3>
+            <span className="text-xs text-slate-500 tabular-nums">
+              {admins.length} ادمین مجاز
+            </span>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 text-xs bg-slate-50 border border-slate-200/80 rounded-lg px-3 py-2">
+            <span className="text-slate-600">کاربر فعال در شبیه‌ساز:</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const firstId = admins[0]?.id || '8398949013';
+                  setActiveUserId(firstId);
+                  setScreen({ kind: 'home' });
+                }}
+                className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${
+                  isAuthorizedUser
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                }`}
+              >
+                ادمین مجاز
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveUserId('999000111');
+                  setScreen({ kind: 'unauthorized', userId: '999000111' });
+                }}
+                className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${
+                  !isAuthorizedUser
+                    ? 'bg-rose-600 text-white'
+                    : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                }`}
+              >
+                کاربر غیرمجاز
+              </button>
+            </div>
+          </div>
+
+          <form onSubmit={addSimAdmin} className="grid grid-cols-12 gap-2">
+            <input
+              type="text"
+              value={newAdminName}
+              onChange={(e) => setNewAdminName(e.target.value)}
+              placeholder="نام دلخواه"
+              className="col-span-5 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs focus:outline-none focus:border-sky-500"
+            />
+            <input
+              type="text"
+              dir="ltr"
+              value={newAdminId}
+              onChange={(e) => setNewAdminId(e.target.value)}
+              placeholder="آیدی عددی"
+              className="col-span-5 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-mono focus:outline-none focus:border-sky-500"
+            />
+            <button
+              type="submit"
+              aria-label="افزودن ادمین"
+              className="col-span-2 inline-flex items-center justify-center rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+            </button>
+          </form>
+
+          <div className="space-y-1.5 max-h-28 overflow-y-auto">
+            {admins.map((a) => (
+              <div
+                key={a.id}
+                className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/70 text-xs"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-medium text-slate-800 truncate">{a.name}</span>
+                  <code dir="ltr" className="text-[11px] font-mono text-slate-500">
+                    {a.id}
+                  </code>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeSimAdmin(a.id)}
+                  aria-label="حذف ادمین"
+                  className="text-slate-400 hover:text-rose-600 transition-colors p-0.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+
         <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-2.5">
           <h3 className="text-sm font-semibold text-slate-900">
             تغییرات اعمال‌شده در ساختار وایرگارد و DNS
           </h3>
           <ul className="text-xs text-slate-600 space-y-1.5 leading-6">
-            <li>• دکمه‌های رنگی رسمی تلگرام (<code className="font-mono text-slate-800">style: primary / success / danger</code>) و فونت منظم برای لیست کشورها و DNS</li>
-            <li>• فیلتر خودکار سرویس‌های بدون Pro برای بخش DNS و قرارگیری سرویس انتخابی در جایگاه اول (Primary)</li>
-            <li>• کلید روشن/خاموش IPv6 در هر دو بخش وایرگارد (حذف DNS نسل ۶ هنگام خاموشی) و DNS (نمایش فقط IPv4 با تگ <code className="font-mono text-slate-800">#IPV4</code>)</li>
-            <li>• کپشن کامل با نقل‌قول بازشونده، کد مونو قابل کپی و هایپرلینک‌های کانال، گروه و فولدر</li>
+            <li>• جدول انتخاب کشورها و DNS به صورت ۱۰ ردیف × ۳ ستون (۳۰ گزینه در هر صفحه)</li>
+            <li>• جایگزینی مستقیم آی‌پی تولیدی به جای <code className="font-mono text-slate-800">dns</code> با خط جداکننده <code className="font-mono text-slate-800">〰〰</code> در کپشن DNS</li>
+            <li>• پنل ورکر رمزدار (پیش‌فرض <code className="font-mono text-slate-800">admin</code>) با امکان تغییر رمز و مدیریت نامحدود ادمین‌های ربات</li>
+            <li>• فیلتر سرویس‌های بدون Pro در بخش DNS و کلید خاموش/روشن IPv6 در هر دو بخش</li>
           </ul>
         </div>
       </div>

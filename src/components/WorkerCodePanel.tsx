@@ -112,39 +112,75 @@ export const WorkerCodePanel: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           <div className="lg:col-span-6 space-y-2.5">
             <h3 className="text-base font-semibold text-slate-900">
-              صفحه راه‌اندازی خودکار داخل worker.js
+              پنل مدیریت رمزدار داخل worker.js
             </h3>
             <p className="text-sm text-slate-600 leading-7">
-              وقتی آدرس ورکر دیپلوی‌شده را در مرورگر باز می‌کنید، یک فرم اختصاصی نمایش داده می‌شود که توکن ربات تلگرام را از شما می‌گیرد. پس از ثبت توکن:
+              با باز کردن آدرس ورکر در مرورگر، ابتدا صفحه ورود با رمز عبور (پیش‌فرض{' '}
+              <code className="font-mono text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">
+                admin
+              </code>
+              ) نمایش داده می‌شود. پس از ورود به پنل ورکر امکانات زیر در دسترس است:
             </p>
             <ul className="text-xs text-slate-600 space-y-1.5 leading-6">
-              <li>۱. ورکر توکن را با متد <code className="font-mono text-slate-800">getMe</code> تلگرام اعتبارسنجی می‌کند.</li>
-              <li>۲. آدرس وبهوک را خودکار روی دامنه همین ورکر (<code className="font-mono text-slate-800">/wh/&lt;token&gt;</code>) تنظیم می‌کند.</li>
-              <li>۳. دستور <code className="font-mono text-slate-800">/start</code> را ثبت کرده و ربات بلافاصله آماده پاسخگویی می‌شود.</li>
+              <li>
+                ۱. ثبت توکن ربات تلگرام، اعتبارسنجی با{' '}
+                <code className="font-mono text-slate-800">getMe</code> و تنظیم خودکار وبهوک روی دامنه ورکر.
+              </li>
+              <li>
+                ۲. افزودن و حذف نامحدود ادمین‌های ربات با <strong>نام دلخواه</strong> و{' '}
+                <strong>آیدی عددی تلگرام</strong> (فقط افراد ثبت‌شده امکان استفاده از ربات را دارند).
+              </li>
+              <li>
+                ۳. تغییر رمز عبور پنل ورکر در هر زمان از بخش تنظیمات امنیتی داخل پنل.
+              </li>
             </ul>
           </div>
 
-          <div className="lg:col-span-6 bg-slate-900 rounded-xl border border-slate-800 p-5 text-slate-100 space-y-3">
+          <div className="lg:col-span-6 bg-slate-900 rounded-xl border border-slate-800 p-5 text-slate-100 space-y-3.5">
             <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>پیش‌نمایش صفحه GET / ورکر</span>
-              <span className="font-mono" dir="ltr">https://your-bot.workers.dev/</span>
+              <span>پیش‌نمایش پنل GET / ورکر</span>
+              <span className="font-mono" dir="ltr">
+                https://your-bot.workers.dev/
+              </span>
             </div>
-            <div className="space-y-2">
-              <div className="text-xs text-slate-300">توکن ربات تلگرام (Bot Token)</div>
-              <div
-                dir="ltr"
-                className="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-mono text-slate-500"
-              >
-                123456789:ABCdefGHIjklMNOpqrsTUVwxyz
+
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 space-y-1">
+                <div className="text-slate-400">ورود و تغییر رمز</div>
+                <div className="font-mono text-sky-300" dir="ltr">
+                  default: admin
+                </div>
               </div>
-              <div className="w-full py-2 rounded-lg bg-sky-600 text-center text-xs font-semibold text-white">
-                ثبت توکن و فعال‌سازی ربات
+              <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 space-y-1">
+                <div className="text-slate-400">وبهوک خودکار</div>
+                <div className="font-mono text-emerald-400" dir="ltr">
+                  /wh + secret_token
+                </div>
               </div>
             </div>
+
+            <div className="space-y-2 pt-1">
+              <div className="text-xs text-slate-300">افزودن ادمین مجاز ربات (نامحدود)</div>
+              <div className="grid grid-cols-12 gap-1.5">
+                <div className="col-span-5 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] text-slate-400">
+                  نام دلخواه (مثلاً علی)
+                </div>
+                <div
+                  dir="ltr"
+                  className="col-span-5 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] font-mono text-slate-400"
+                >
+                  8398949013
+                </div>
+                <div className="col-span-2 py-1.5 rounded-lg bg-emerald-600 text-center text-[11px] font-semibold text-white">
+                  افزودن
+                </div>
+              </div>
+            </div>
+
             <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-[11px] text-slate-400">
-              <span>تنظیم خودکار Webhook روی آدرس ورکر</span>
+              <span>ذخیره‌سازی تنظیمات و ادمین‌ها در KV (BOT_KV)</span>
               <span className="inline-flex items-center gap-1 text-sky-400">
-                <span>Zero-DB</span>
+                <span>Protected Panel</span>
                 <ExternalLink className="w-3 h-3" />
               </span>
             </div>

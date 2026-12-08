@@ -1,7 +1,10 @@
 /**
  * Cloudflare Worker — Telegram Bot for WireGuard & DNS Generation
- * Stateless single-message UI · Zero user storage · Auto-configured Webhook
- * Colored Telegram buttons (style: primary | success | danger) & formatted captions
+ * - Password-protected Worker Panel (default password: "admin", changeable in panel)
+ * - Bot Admin Whitelist (Name + Numeric Telegram ID, unlimited admins)
+ * - 10 rows x 3 columns (30 items/page) with Telegram colored buttons
+ * - Stateless single-message Telegram UI (no user database needed)
+ * - Persistent config stored in Cloudflare KV binding: BOT_KV
  */
 
 const RAW_COUNTRIES = [
@@ -79,88 +82,97 @@ const COUNTRIES = RAW_COUNTRIES.map(([value, flag, faName, enName, isPro]) => ({
   faName,
   enName,
   isPro,
-  label: isPro ? `${flag} ${faName} · ${enName} ⭐` : `${flag} ${faName} · ${enName}`,
+  label: isPro ? `${flag} ${faName} ⭐` : `${flag} ${faName}`,
 }));
 
 const WG_DNS_OPTIONS = [
-  { value: '78.157.32.202', label: 'Shelter · Primary', isPro: false },
-  { value: '78.157.32.205', label: 'Shelter · Secondary', isPro: false },
-  { value: '8.8.8.8, dns.google, google.com', label: 'Google Pro · Primary', isPro: true },
-  { value: '8.8.4.4, dns.google, google.com', label: 'Google Pro · Secondary', isPro: true },
-  { value: '1.1.1.1, cloudflare-dns.com, cloudflare.com', label: 'Cloudflare Pro · Primary', isPro: true },
-  { value: '1.0.0.1, cloudflare-dns.com, cloudflare.com', label: 'Cloudflare Pro · Secondary', isPro: true },
-  { value: '9.9.9.9, dns.quad9.net, quad9.net', label: 'Quad9 Pro · Primary', isPro: true },
-  { value: '149.112.112.112, dns.quad9.net, quad9.net', label: 'Quad9 Pro · Secondary', isPro: true },
-  { value: '208.67.222.222, doh.opendns.com, opendns.com', label: 'OpenDNS Pro · Primary', isPro: true },
-  { value: '208.67.220.220, doh.opendns.com, opendns.com', label: 'OpenDNS Pro · Secondary', isPro: true },
-  { value: '94.140.14.14, dns.adguard-dns.com, adguard.com', label: 'AdGuard Pro · Primary', isPro: true },
-  { value: '94.140.15.15, dns.adguard-dns.com, adguard.com', label: 'AdGuard Pro · Secondary', isPro: true },
-  { value: '78.157.42.100, electrotm.org', label: 'Electro Pro · Primary', isPro: true },
-  { value: '78.157.42.101, electrotm.org', label: 'Electro Pro · Secondary', isPro: true },
-  { value: '10.202.10.10, radar.local', label: 'Radar Pro · Primary', isPro: true },
-  { value: '10.202.10.11, radar.local', label: 'Radar Pro · Secondary', isPro: true },
-  { value: '114.114.114.114', label: '114DNS · Primary', isPro: false },
-  { value: '114.114.115.115', label: '114DNS · Secondary', isPro: false },
-  { value: '223.5.5.5', label: 'AliDNS · Primary', isPro: false },
-  { value: '223.6.6.6', label: 'AliDNS · Secondary', isPro: false },
-  { value: '101.226.4.6', label: 'DNS Spai · Primary', isPro: false },
-  { value: '218.30.118.6', label: 'DNS Spai · Secondary', isPro: false },
-  { value: '119.29.29.29', label: 'DNSPod · Primary', isPro: false },
-  { value: '119.28.28.28', label: 'DNSPod · Secondary', isPro: false },
-  { value: '216.146.35.35', label: 'Dyn · Primary', isPro: false },
-  { value: '216.146.36.36', label: 'Dyn · Secondary', isPro: false },
-  { value: '156.154.70.1', label: 'Neustar · Primary', isPro: false },
-  { value: '156.154.71.1', label: 'Neustar · Secondary', isPro: false },
-  { value: '199.85.126.10', label: 'Norton · Primary', isPro: false },
-  { value: '199.85.127.10', label: 'Norton · Secondary', isPro: false },
-  { value: '8.8.8.8', label: 'Google · Primary', isPro: false },
-  { value: '8.8.4.4', label: 'Google · Secondary', isPro: false },
-  { value: '1.1.1.1', label: 'Cloudflare · Primary', isPro: false },
-  { value: '1.0.0.1', label: 'Cloudflare · Secondary', isPro: false },
-  { value: '9.9.9.9', label: 'Quad9 · Primary', isPro: false },
-  { value: '149.112.112.112', label: 'Quad9 · Secondary', isPro: false },
-  { value: '208.67.222.222', label: 'OpenDNS · Primary', isPro: false },
-  { value: '208.67.220.220', label: 'OpenDNS · Secondary', isPro: false },
-  { value: '94.140.14.14', label: 'AdGuard · Primary', isPro: false },
-  { value: '94.140.15.15', label: 'AdGuard · Secondary', isPro: false },
-  { value: '78.157.42.100', label: 'Electro · Primary', isPro: false },
-  { value: '78.157.42.101', label: 'Electro · Secondary', isPro: false },
-  { value: '10.202.10.10', label: 'Radar · Primary', isPro: false },
-  { value: '10.202.10.11', label: 'Radar · Secondary', isPro: false },
-  { value: '77.88.8.8', label: 'Yandex · Primary', isPro: false },
-  { value: '77.88.8.1', label: 'Yandex · Secondary', isPro: false },
-  { value: '84.200.69.80', label: 'DNS.Watch · Primary', isPro: false },
-  { value: '84.200.70.40', label: 'DNS.Watch · Secondary', isPro: false },
-  { value: '178.22.122.100', label: 'Shecan · Primary', isPro: false },
-  { value: '185.51.200.2', label: 'Shecan · Secondary', isPro: false },
-  { value: '185.55.226.26', label: 'Begzar · Primary', isPro: false },
-  { value: '185.55.225.25', label: 'Begzar · Secondary', isPro: false },
-  { value: '209.244.0.3', label: 'Level3 · Primary', isPro: false },
-  { value: '209.244.0.4', label: 'Level3 · Secondary', isPro: false },
-  { value: '4.2.2.1', label: 'Level3 Classic 1', isPro: false },
-  { value: '4.2.2.2', label: 'Level3 Classic 2', isPro: false },
-  { value: '4.2.2.3', label: 'Level3 Classic 3', isPro: false },
-  { value: '4.2.2.4', label: 'Level3 Classic 4', isPro: false },
-  { value: '4.2.2.5', label: 'Level3 Classic 5', isPro: false },
-  { value: '4.2.2.6', label: 'Level3 Classic 6', isPro: false },
-  { value: '74.82.42.42', label: 'Hurricane · Primary', isPro: false },
-  { value: '66.220.18.42', label: 'Hurricane · Secondary', isPro: false },
-  { value: '103.86.96.100', label: 'NordDNS · Primary', isPro: false },
-  { value: '103.86.99.100', label: 'NordDNS · Secondary', isPro: false },
+  { value: '78.157.32.202', label: 'Shelter P', isPro: false },
+  { value: '78.157.32.205', label: 'Shelter S', isPro: false },
+  { value: '8.8.8.8, dns.google, google.com', label: 'Google Pro P', isPro: true },
+  { value: '8.8.4.4, dns.google, google.com', label: 'Google Pro S', isPro: true },
+  { value: '1.1.1.1, cloudflare-dns.com, cloudflare.com', label: 'Cloudflare Pro P', isPro: true },
+  { value: '1.0.0.1, cloudflare-dns.com, cloudflare.com', label: 'Cloudflare Pro S', isPro: true },
+  { value: '9.9.9.9, dns.quad9.net, quad9.net', label: 'Quad9 Pro P', isPro: true },
+  { value: '149.112.112.112, dns.quad9.net, quad9.net', label: 'Quad9 Pro S', isPro: true },
+  { value: '208.67.222.222, doh.opendns.com, opendns.com', label: 'OpenDNS Pro P', isPro: true },
+  { value: '208.67.220.220, doh.opendns.com, opendns.com', label: 'OpenDNS Pro S', isPro: true },
+  { value: '94.140.14.14, dns.adguard-dns.com, adguard.com', label: 'AdGuard Pro P', isPro: true },
+  { value: '94.140.15.15, dns.adguard-dns.com, adguard.com', label: 'AdGuard Pro S', isPro: true },
+  { value: '78.157.42.100, electrotm.org', label: 'Electro Pro P', isPro: true },
+  { value: '78.157.42.101, electrotm.org', label: 'Electro Pro S', isPro: true },
+  { value: '10.202.10.10, radar.local', label: 'Radar Pro P', isPro: true },
+  { value: '10.202.10.11, radar.local', label: 'Radar Pro S', isPro: true },
+  { value: '114.114.114.114', label: '114DNS P', isPro: false },
+  { value: '114.114.115.115', label: '114DNS S', isPro: false },
+  { value: '223.5.5.5', label: 'AliDNS P', isPro: false },
+  { value: '223.6.6.6', label: 'AliDNS S', isPro: false },
+  { value: '101.226.4.6', label: 'DNSSpai P', isPro: false },
+  { value: '218.30.118.6', label: 'DNSSpai S', isPro: false },
+  { value: '119.29.29.29', label: 'DNSPod P', isPro: false },
+  { value: '119.28.28.28', label: 'DNSPod S', isPro: false },
+  { value: '216.146.35.35', label: 'Dyn P', isPro: false },
+  { value: '216.146.36.36', label: 'Dyn S', isPro: false },
+  { value: '156.154.70.1', label: 'Neustar P', isPro: false },
+  { value: '156.154.71.1', label: 'Neustar S', isPro: false },
+  { value: '199.85.126.10', label: 'Norton P', isPro: false },
+  { value: '199.85.127.10', label: 'Norton S', isPro: false },
+  { value: '8.8.8.8', label: 'Google P', isPro: false },
+  { value: '8.8.4.4', label: 'Google S', isPro: false },
+  { value: '1.1.1.1', label: 'Cloudflare P', isPro: false },
+  { value: '1.0.0.1', label: 'Cloudflare S', isPro: false },
+  { value: '9.9.9.9', label: 'Quad9 P', isPro: false },
+  { value: '149.112.112.112', label: 'Quad9 S', isPro: false },
+  { value: '208.67.222.222', label: 'OpenDNS P', isPro: false },
+  { value: '208.67.220.220', label: 'OpenDNS S', isPro: false },
+  { value: '94.140.14.14', label: 'AdGuard P', isPro: false },
+  { value: '94.140.15.15', label: 'AdGuard S', isPro: false },
+  { value: '78.157.42.100', label: 'Electro P', isPro: false },
+  { value: '78.157.42.101', label: 'Electro S', isPro: false },
+  { value: '10.202.10.10', label: 'Radar P', isPro: false },
+  { value: '10.202.10.11', label: 'Radar S', isPro: false },
+  { value: '77.88.8.8', label: 'Yandex P', isPro: false },
+  { value: '77.88.8.1', label: 'Yandex S', isPro: false },
+  { value: '84.200.69.80', label: 'DNSWatch P', isPro: false },
+  { value: '84.200.70.40', label: 'DNSWatch S', isPro: false },
+  { value: '178.22.122.100', label: 'Shecan P', isPro: false },
+  { value: '185.51.200.2', label: 'Shecan S', isPro: false },
+  { value: '185.55.226.26', label: 'Begzar P', isPro: false },
+  { value: '185.55.225.25', label: 'Begzar S', isPro: false },
+  { value: '209.244.0.3', label: 'Level3 P', isPro: false },
+  { value: '209.244.0.4', label: 'Level3 S', isPro: false },
+  { value: '4.2.2.1', label: 'Level3 [1]', isPro: false },
+  { value: '4.2.2.2', label: 'Level3 [2]', isPro: false },
+  { value: '4.2.2.3', label: 'Level3 [3]', isPro: false },
+  { value: '4.2.2.4', label: 'Level3 [4]', isPro: false },
+  { value: '4.2.2.5', label: 'Level3 [5]', isPro: false },
+  { value: '4.2.2.6', label: 'Level3 [6]', isPro: false },
+  { value: '74.82.42.42', label: 'Hurricane P', isPro: false },
+  { value: '66.220.18.42', label: 'Hurricane S', isPro: false },
+  { value: '103.86.96.100', label: 'NordDNS P', isPro: false },
+  { value: '103.86.99.100', label: 'NordDNS S', isPro: false },
 ];
 
-// Only non-Pro DNS entries for the standalone DNS generator
 const FREE_DNS_OPTIONS = WG_DNS_OPTIONS.filter((d) => !d.isPro);
 
-const PAGE_SIZE = 10;
+// 10 rows x 3 columns = 30 items per page
+const COLS = 3;
+const ROWS_PER_PAGE = 10;
+const PAGE_SIZE = COLS * ROWS_PER_PAGE;
+
 const NAME_REGEX = /^[A-Za-z0-9]{1,15}$/;
 const TOKEN_REGEX = /^\d{6,15}:[A-Za-z0-9_-]{20,}$/;
+const NUMERIC_ID_REGEX = /^\d{4,20}$/;
+const KV_CONFIG_KEY = 'PANEL_CONFIG_V1';
+
+// Volatile RAM fallback when BOT_KV is not yet bound
+let volatilePanelConfig = null;
 
 function escapeHtml(str) {
   return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function randomInRange(min, max) {
@@ -173,6 +185,107 @@ function generateValidBase64Key() {
   let s = '';
   for (let i = 0; i < array.length; i++) s += String.fromCharCode(array[i]);
   return btoa(s);
+}
+
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function signSessionToken(secret, expMs) {
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const payload = String(expMs);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
+  const sigHex = Array.from(new Uint8Array(sig))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return `${payload}.${sigHex}`;
+}
+
+async function verifySessionToken(secret, token) {
+  if (!token || !token.includes('.')) return false;
+  const [expStr, sigHex] = token.split('.');
+  const expMs = Number(expStr);
+  if (!Number.isFinite(expMs) || Date.now() > expMs) return false;
+  const expected = await signSessionToken(secret, expMs);
+  return expected === `${expStr}.${sigHex}`;
+}
+
+function getCookie(request, name) {
+  const raw = request.headers.get('Cookie') || '';
+  for (const part of raw.split(';')) {
+    const [k, ...rest] = part.trim().split('=');
+    if (k === name) return decodeURIComponent(rest.join('='));
+  }
+  return '';
+}
+
+async function loadPanelConfig(env) {
+  let cfg = null;
+  if (env && env.BOT_KV) {
+    try {
+      const raw = await env.BOT_KV.get(KV_CONFIG_KEY);
+      if (raw) cfg = JSON.parse(raw);
+    } catch {
+      cfg = null;
+    }
+  } else if (volatilePanelConfig) {
+    cfg = volatilePanelConfig;
+  }
+
+  if (!cfg) {
+    const defaultPass = (env && env.PANEL_PASSWORD) || 'admin';
+    cfg = {
+      passwordHash: await sha256Hex(defaultPass),
+      sessionSecret: crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, ''),
+      botToken: (env && env.BOT_TOKEN) || '',
+      botUsername: '',
+      webhookSecret: crypto.randomUUID().replace(/-/g, ''),
+      webhookUrl: '',
+      admins: [],
+    };
+    if (env && env.ADMIN_IDS) {
+      for (const id of String(env.ADMIN_IDS).split(',')) {
+        const cleanId = id.trim();
+        if (NUMERIC_ID_REGEX.test(cleanId)) {
+          cfg.admins.push({ id: cleanId, name: 'Env Admin', addedAt: new Date().toISOString() });
+        }
+      }
+    }
+    await savePanelConfig(env, cfg);
+  }
+  return cfg;
+}
+
+async function savePanelConfig(env, cfg) {
+  volatilePanelConfig = cfg;
+  if (env && env.BOT_KV) {
+    await env.BOT_KV.put(KV_CONFIG_KEY, JSON.stringify(cfg));
+  }
+}
+
+function isAuthorizedTelegramUser(userId, cfg, env) {
+  const uid = String(userId || '').trim();
+  if (!uid) return false;
+  if (Array.isArray(cfg?.admins) && cfg.admins.some((a) => String(a.id) === uid)) {
+    return true;
+  }
+  if (env && env.ADMIN_IDS) {
+    const envIds = String(env.ADMIN_IDS)
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (envIds.includes(uid)) return true;
+  }
+  return false;
 }
 
 function toBoldItalic(str) {
@@ -293,26 +406,19 @@ function buildGridRows(items, page, makeCallbackData, getStyle) {
   const slice = items.slice(start, start + PAGE_SIZE);
   const rows = [];
 
-  for (let i = 0; i < slice.length; i += 2) {
-    const leftIdx = start + i;
-    const leftBtn = {
-      text: slice[i].label,
-      callback_data: makeCallbackData(leftIdx),
-    };
-    const leftStyle = getStyle ? getStyle(slice[i]) : undefined;
-    if (leftStyle) leftBtn.style = leftStyle;
-
-    const row = [leftBtn];
-
-    if (slice[i + 1]) {
-      const rightIdx = start + i + 1;
-      const rightBtn = {
-        text: slice[i + 1].label,
-        callback_data: makeCallbackData(rightIdx),
+  for (let i = 0; i < slice.length; i += COLS) {
+    const row = [];
+    for (let c = 0; c < COLS; c++) {
+      const item = slice[i + c];
+      if (!item) break;
+      const itemIdx = start + i + c;
+      const btn = {
+        text: item.label,
+        callback_data: makeCallbackData(itemIdx),
       };
-      const rightStyle = getStyle ? getStyle(slice[i + 1]) : undefined;
-      if (rightStyle) rightBtn.style = rightStyle;
-      row.push(rightBtn);
+      const st = getStyle ? getStyle(item) : undefined;
+      if (st) btn.style = st;
+      row.push(btn);
     }
     rows.push(row);
   }
@@ -469,8 +575,7 @@ function getWgCountryView(name, page) {
     text:
       `🛡️ <b>ساخت کانفیگ وایرگارد — مرحله ۲ از ۳</b>\n\n` +
       `📝 نام کانفیگ: <code>${escapeHtml(name)}.conf</code>\n` +
-      `🌍 کشور سرور مورد نظر خود را از لیست زیر انتخاب کنید:\n` +
-      `<i>(کشورهای آبی‌رنگ دارای علامت ⭐ سرورهای ویژه هستند)</i>`,
+      `🌍 کشور سرور مورد نظر را انتخاب کنید (۱۰ ردیف × ۳ ستون):`,
     keyboard: rows,
   };
 }
@@ -572,8 +677,7 @@ function getDnsCountryListView(page) {
   return {
     text:
       `🌐 <b>تولید کد DNS — مرحله ۱ از ۲</b>\n\n` +
-      `🌍 لطفاً کشور مورد نظر خود را انتخاب کنید:\n` +
-      `<i>(کشورهای آبی‌رنگ دارای علامت ⭐ سرورهای ویژه هستند)</i>`,
+      `🌍 لطفاً کشور مورد نظر خود را انتخاب کنید (۱۰ ردیف × ۳ ستون):`,
     keyboard: rows,
   };
 }
@@ -665,10 +769,9 @@ function getDnsGeneratedView(cIdx, dIdx, v6) {
 
   const ipv6Block = ipv6Enabled
     ? `〰➰〰〰➰〰〰➰〰〰➰\n` +
-      `𝐼℘ꪜ-⁶   dns\n` +
-      `<code>${ipv6Alpha}</code>\n` +
-      `𝐼℘ꪜ-⁶   dns\n` +
-      `<code>${ipv6Beta}</code>\n`
+      `𝐼℘ꪜ-⁶   <code>${ipv6Alpha}</code>\n` +
+      `〰〰\n` +
+      `𝐼℘ꪜ-⁶   <code>${ipv6Beta}</code>\n`
     : '';
 
   const hashtags = ipv6Enabled ? '#DNS\n#IPV4_IPV6\n#Free' : '#DNS\n#IPV4\n#free';
@@ -678,10 +781,9 @@ function getDnsGeneratedView(cIdx, dIdx, v6) {
     `Server Country『${country.flag} ${toBoldItalic(country.enName)}』\n\n` +
     `𝘿𝙣𝙨 𝘾𝙤𝙙𝙚\n\n` +
     `𝖯𝗂𝗇𝗀 𝗋𝖺𝗇𝗀𝖾 ２０ᵐˢ &amp;８０ᵐˢ\n\n` +
-    `𝐼℘ꪜ-⁴   dns\n` +
-    `<code>${escapeHtml(primaryDnsIp)}</code>\n` +
-    `𝐼℘ꪜ-⁴   dns\n` +
-    `<code>${generatedIpv4}</code>\n` +
+    `𝐼℘ꪜ-⁴   <code>${escapeHtml(primaryDnsIp)}</code>\n` +
+    `〰〰\n` +
+    `𝐼℘ꪜ-⁴   <code>${generatedIpv4}</code>\n` +
     ipv6Block +
     ` (𝙏𝙖𝙥 𝙩𝙤 𝙘𝙤𝙥𝙮)\n` +
     `<blockquote expandable>${hashtags}</blockquote>\n` +
@@ -716,7 +818,30 @@ function getDnsGeneratedView(cIdx, dIdx, v6) {
   };
 }
 
-async function handleTelegramUpdate(token, update) {
+async function handleTelegramUpdate(token, update, cfg, env) {
+  const fromId = String(update.callback_query?.from?.id || update.message?.from?.id || '');
+
+  // Enforce Admin Whitelist
+  if (!isAuthorizedTelegramUser(fromId, cfg, env)) {
+    if (update.callback_query) {
+      await tgApi(token, 'answerCallbackQuery', {
+        callback_query_id: update.callback_query.id,
+        text: '⛔ شما مجوز دسترسی به این ربات را ندارید.',
+        show_alert: true,
+      });
+    } else if (update.message?.chat?.id) {
+      await tgApi(token, 'sendMessage', {
+        chat_id: update.message.chat.id,
+        parse_mode: 'HTML',
+        text:
+          `⛔ <b>دسترسی غیرمجاز</b>\n\n` +
+          `این ربات اختصاصی است و شما در لیست ادمین‌های مجاز ثبت نشده‌اید.\n` +
+          `آیدی عددی شما برای ثبت در پنل ورکر:\n<code>${escapeHtml(fromId)}</code>`,
+      });
+    }
+    return;
+  }
+
   if (update.callback_query) {
     const cb = update.callback_query;
     const chatId = cb.message?.chat?.id;
@@ -758,7 +883,6 @@ async function handleTelegramUpdate(token, update) {
 
     const parts = data.split(':');
 
-    // WireGuard callbacks
     if (parts[0] === 'w') {
       const action = parts[1];
       if (action === 'c') {
@@ -843,7 +967,6 @@ async function handleTelegramUpdate(token, update) {
       }
     }
 
-    // DNS callbacks
     if (parts[0] === 'd') {
       const action = parts[1];
       if (action === 'p') {
@@ -893,7 +1016,6 @@ async function handleTelegramUpdate(token, update) {
     }
 
     const state = await getTransientState(chatId);
-    // Delete user's text message to preserve the single-message interface
     await tgApi(token, 'deleteMessage', { chat_id: chatId, message_id: msg.message_id });
 
     const isAwaitingName = state?.mode === 'await_wg_name';
@@ -943,13 +1065,13 @@ async function handleTelegramUpdate(token, update) {
   }
 }
 
-function renderSetupPage(origin, hasKvBinding, hasEnvToken) {
+function renderLoginPage() {
   return `<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>راه‌اندازی ربات تلگرام WireGuard و DNS</title>
+  <title>ورود به پنل مدیریت ورکر</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -965,14 +1087,14 @@ function renderSetupPage(origin, hasKvBinding, hasEnvToken) {
     }
     .card {
       width: 100%;
-      max-width: 520px;
+      max-width: 420px;
       background: #1e293b;
       border: 1px solid #334155;
       border-radius: 16px;
       padding: 28px;
     }
-    h1 { margin: 0 0 8px; font-size: 20px; color: #f8fafc; }
-    p { margin: 0 0 20px; font-size: 14px; line-height: 1.7; color: #94a3b8; }
+    h1 { margin: 0 0 8px; font-size: 19px; }
+    p { margin: 0 0 20px; font-size: 13px; line-height: 1.7; color: #94a3b8; }
     label { display: block; font-size: 13px; margin-bottom: 8px; color: #cbd5e1; }
     input {
       width: 100%;
@@ -981,8 +1103,7 @@ function renderSetupPage(origin, hasKvBinding, hasEnvToken) {
       border: 1px solid #475569;
       background: #0f172a;
       color: #f8fafc;
-      font-family: monospace;
-      font-size: 13px;
+      font-size: 14px;
       direction: ltr;
       text-align: left;
     }
@@ -994,112 +1115,349 @@ function renderSetupPage(origin, hasKvBinding, hasEnvToken) {
       border: 0;
       border-radius: 10px;
       background: #0284c7;
-      color: #ffffff;
+      color: #fff;
       font-size: 14px;
       font-weight: 600;
       cursor: pointer;
     }
     button:hover { background: #0369a1; }
-    button:disabled { opacity: 0.6; cursor: wait; }
-    .meta {
-      margin-top: 16px;
-      padding: 12px;
-      border-radius: 10px;
-      background: #0f172a;
-      border: 1px solid #334155;
-      font-size: 12px;
-      color: #94a3b8;
-      direction: ltr;
-      text-align: left;
-      word-break: break-all;
-    }
-    .result {
-      margin-top: 16px;
-      padding: 14px;
-      border-radius: 10px;
+    .err {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: #7f1d1d;
+      border: 1px solid #dc2626;
+      color: #fee2e2;
       font-size: 13px;
-      line-height: 1.7;
       display: none;
     }
-    .result.ok { display: block; background: #064e3b; border: 1px solid #059669; color: #d1fae5; }
-    .result.err { display: block; background: #7f1d1d; border: 1px solid #dc2626; color: #fee2e2; }
-    a { color: #38bdf8; }
   </style>
 </head>
 <body>
   <main class="card">
-    <h1>راه‌اندازی ربات تلگرام WireGuard و DNS</h1>
-    <p>
-      توکن ربات تلگرام خود را (از @BotFather) وارد کنید تا وبهوک به صورت خودکار روی آدرس همین کلادفلر ورکر تنظیم شود.
-    </p>
-    <form id="setup-form">
-      <label for="token">توکن ربات تلگرام (Bot Token)</label>
-      <input
-        id="token"
-        type="text"
-        placeholder="123456789:ABCdefGHIjklMNOpqrsTUVwxyz"
-        autocomplete="off"
-        required
-      />
-      <button id="submit-btn" type="submit">ثبت توکن و فعال‌سازی ربات</button>
+    <h1>ورود به پنل مدیریت ربات</h1>
+    <p>رمز عبور پنل ورکر را وارد کنید (رمز پیش‌فرض: <code>admin</code>).</p>
+    <form id="login-form">
+      <label for="pwd">رمز عبور پنل</label>
+      <input id="pwd" type="password" placeholder="admin" required autofocus />
+      <button id="login-btn" type="submit">ورود به پنل</button>
     </form>
-    ${
-      hasEnvToken
-        ? '<button id="env-btn" type="button" style="background:#334155;margin-top:10px;">فعال‌سازی با توکن متغیر محیطی (BOT_TOKEN)</button>'
-        : ''
-    }
-    <div class="meta">
-      Worker Origin: ${escapeHtml(origin)}<br />
-      Storage Mode: ${hasKvBinding ? 'Cloudflare KV Bound' : 'Zero-DB Stateless Webhook Path'}
-    </div>
-    <div id="result" class="result"></div>
+    <div id="err" class="err"></div>
   </main>
   <script>
-    const form = document.getElementById('setup-form');
-    const btn = document.getElementById('submit-btn');
-    const envBtn = document.getElementById('env-btn');
-    const result = document.getElementById('result');
-
-    async function submitSetup(payload) {
+    const form = document.getElementById('login-form');
+    const err = document.getElementById('err');
+    const btn = document.getElementById('login-btn');
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
       btn.disabled = true;
-      if (envBtn) envBtn.disabled = true;
-      result.className = 'result';
-      result.textContent = '';
+      err.style.display = 'none';
       try {
-        const res = await fetch('/setup', {
+        const res = await fetch('/api/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ password: document.getElementById('pwd').value }),
         });
         const data = await res.json();
         if (!res.ok || !data.ok) {
-          result.className = 'result err';
-          result.textContent = data.error || 'خطا در ثبت توکن';
+          err.style.display = 'block';
+          err.textContent = data.error || 'رمز عبور نادرست است.';
         } else {
-          result.className = 'result ok';
-          result.innerHTML =
-            'ربات با موفقیت متصل شد!<br>' +
-            'ربات: <a href="https://t.me/' + data.username + '" target="_blank">@' + data.username + '</a><br>' +
-            'آدرس وبهوک: <code>' + data.webhookUrl + '</code>';
+          location.reload();
         }
-      } catch (e) {
-        result.className = 'result err';
-        result.textContent = 'خطای ارتباط با ورکر: ' + e.message;
+      } catch (ex) {
+        err.style.display = 'block';
+        err.textContent = 'خطا: ' + ex.message;
       } finally {
         btn.disabled = false;
-        if (envBtn) envBtn.disabled = false;
       }
+    });
+  </script>
+</body>
+</html>`;
+}
+
+function renderAdminDashboard(origin, hasKvBinding, cfg) {
+  const adminsHtml =
+    cfg.admins.length === 0
+      ? '<tr><td colspan="3" style="text-align:center;color:#94a3b8;padding:16px;">هنوز هیچ ادمینی ثبت نشده است (هیچ کاربری به ربات دسترسی ندارد).</td></tr>'
+      : cfg.admins
+          .map(
+            (a) => `<tr>
+              <td>${escapeHtml(a.name)}</td>
+              <td style="font-family:monospace;direction:ltr;text-align:left;">${escapeHtml(a.id)}</td>
+              <td style="text-align:left;"><button class="btn-del" data-id="${escapeHtml(a.id)}">حذف</button></td>
+            </tr>`
+          )
+          .join('');
+
+  return `<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>پنل مدیریت ورکر — PICKO PING SERVICE</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Tahoma, system-ui, -apple-system, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 24px 16px;
+    }
+    .container { max-width: 860px; margin: 0 auto; display: grid; gap: 18px; }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 20px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+    }
+    .topbar h1 { margin: 0; font-size: 17px; }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 22px;
+    }
+    .card h2 { margin: 0 0 8px; font-size: 16px; }
+    .card p { margin: 0 0 16px; font-size: 13px; color: #94a3b8; line-height: 1.7; }
+    .warn {
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: #451a03;
+      border: 1px solid #d97706;
+      color: #fef3c7;
+      font-size: 12px;
+      line-height: 1.7;
+    }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    label { display: block; font-size: 12px; color: #cbd5e1; margin-bottom: 6px; }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 9px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 13px;
+    }
+    input.ltr { direction: ltr; text-align: left; font-family: monospace; }
+    button {
+      padding: 10px 16px;
+      border: 0;
+      border-radius: 9px;
+      background: #0284c7;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #0369a1; }
+    button.green { background: #059669; }
+    button.green:hover { background: #047857; }
+    button.logout { background: #334155; font-size: 12px; padding: 8px 14px; }
+    button.btn-del { background: #dc2626; padding: 6px 12px; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 14px; font-size: 13px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid #334155; text-align: right; }
+    th { color: #94a3b8; font-size: 12px; font-weight: normal; }
+    .msg {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      font-size: 12px;
+      line-height: 1.6;
+      display: none;
+    }
+    .msg.ok { display: block; background: #064e3b; border: 1px solid #059669; color: #d1fae5; }
+    .msg.err { display: block; background: #7f1d1d; border: 1px solid #dc2626; color: #fee2e2; }
+    a { color: #38bdf8; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="topbar">
+      <div>
+        <h1>پنل مدیریت ربات تلگرام (PICKO PING SERVICE)</h1>
+        <div style="font-size:12px;color:#94a3b8;margin-top:4px;direction:ltr;text-align:right;">
+          ${escapeHtml(origin)} · ${hasKvBinding ? 'KV Persistent Storage Active' : 'RAM Fallback (No BOT_KV)'}
+        </div>
+      </div>
+      <button id="logout-btn" class="logout">خروج</button>
+    </header>
+
+    ${
+      hasKvBinding
+        ? ''
+        : `<div class="warn">
+            <strong>هشدار مهم کلادفلر:</strong> فضای ذخیره‌سازی <code>BOT_KV</code> به این ورکر متصل نیست!
+            برای اینکه تغییر رمز پنل، توکن ربات و لیست ادمین‌ها به صورت دائمی ذخیره بمانند، در پنل کلادفلر یک KV Namespace بسازید و در بخش <strong>Settings → Bindings</strong> با نام <code>BOT_KV</code> به این ورکر متصل کنید.
+          </div>`
     }
 
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const token = document.getElementById('token').value.trim();
-      submitSetup({ token });
+    <!-- 1. Bot Token & Webhook -->
+    <section class="card">
+      <h2>۱. اتصال توکن ربات تلگرام و تنظیم وبهوک</h2>
+      <p>
+        ${
+          cfg.botUsername
+            ? `ربات فعلی متصل: <a href="https://t.me/${escapeHtml(cfg.botUsername)}" target="_blank">@${escapeHtml(cfg.botUsername)}</a>`
+            : 'توکن ربات را از @BotFather دریافت و ثبت کنید تا وبهوک خودکار روی آدرس همین ورکر فعال شود.'
+        }
+      </p>
+      <form id="token-form">
+        <label for="bot-token">توکن جدید ربات (Bot Token)</label>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <input id="bot-token" class="ltr" style="flex:1;min-width:220px;" type="text" placeholder="123456789:ABCdefGHIjklMNOpqrsTUVwxyz" required />
+          <button type="submit">ثبت توکن و فعال‌سازی</button>
+        </div>
+      </form>
+      <div id="token-msg" class="msg"></div>
+    </section>
+
+    <!-- 2. Bot Admin Whitelist -->
+    <section class="card">
+      <h2>۲. مدیریت ادمین‌های مجاز ربات (${cfg.admins.length} نفر)</h2>
+      <p>
+        فقط کاربرانی که نام و آیدی عددی تلگرام آن‌ها در این لیست ثبت شده باشند اجازه استفاده از ربات را دارند.
+        می‌توانید به تعداد نامحدود ادمین اضافه کنید.
+      </p>
+      <form id="admin-form">
+        <div class="grid2">
+          <div>
+            <label for="admin-name">اسم دلخواه فرد</label>
+            <input id="admin-name" type="text" placeholder="مثلاً علی رضایی" required />
+          </div>
+          <div>
+            <label for="admin-id">آیدی عددی تلگرام فرد</label>
+            <input id="admin-id" class="ltr" type="text" placeholder="123456789" required />
+          </div>
+        </div>
+        <div style="margin-top:12px;">
+          <button type="submit" class="green">➕ افزودن ادمین به ربات</button>
+        </div>
+      </form>
+      <div id="admin-msg" class="msg"></div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>اسم دلخواه</th>
+            <th>آیدی عددی تلگرام</th>
+            <th style="text-align:left;">عملیات</th>
+          </tr>
+        </thead>
+        <tbody id="admins-tbody">
+          ${adminsHtml}
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 3. Change Panel Password -->
+    <section class="card">
+      <h2>۳. تغییر رمز ورود پنل ورکر</h2>
+      <p>رمز پیش‌فرض <code>admin</code> است. برای امنیت بیشتر آن را تغییر دهید.</p>
+      <form id="pwd-form">
+        <div class="grid2">
+          <div>
+            <label for="cur-pwd">رمز فعلی</label>
+            <input id="cur-pwd" class="ltr" type="password" required />
+          </div>
+          <div>
+            <label for="new-pwd">رمز جدید (حداقل ۴ کاراکتر)</label>
+            <input id="new-pwd" class="ltr" type="password" minlength="4" required />
+          </div>
+        </div>
+        <div style="margin-top:12px;">
+          <button type="submit">ذخیره رمز جدید</button>
+        </div>
+      </form>
+      <div id="pwd-msg" class="msg"></div>
+    </section>
+  </div>
+
+  <script>
+    function showMsg(el, ok, html) {
+      el.className = 'msg ' + (ok ? 'ok' : 'err');
+      el.innerHTML = html;
+    }
+
+    document.getElementById('logout-btn').addEventListener('click', async () => {
+      await fetch('/api/logout', { method: 'POST' });
+      location.reload();
     });
 
-    if (envBtn) {
-      envBtn.addEventListener('click', () => submitSetup({ useEnv: true }));
-    }
+    document.getElementById('token-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const el = document.getElementById('token-msg');
+      const token = document.getElementById('bot-token').value.trim();
+      const res = await fetch('/api/setup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        showMsg(el, true, 'ربات @' + data.username + ' متصل شد. آدرس وبهوک: <code>' + data.webhookUrl + '</code>');
+      } else {
+        showMsg(el, false, data.error || 'خطا در ثبت توکن');
+      }
+    });
+
+    document.getElementById('admin-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const el = document.getElementById('admin-msg');
+      const name = document.getElementById('admin-name').value.trim();
+      const id = document.getElementById('admin-id').value.trim();
+      const res = await fetch('/api/admins/add', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, id }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        location.reload();
+      } else {
+        showMsg(el, false, data.error || 'خطا در افزودن ادمین');
+      }
+    });
+
+    document.getElementById('admins-tbody').addEventListener('click', async (e) => {
+      const btn = e.target.closest('.btn-del');
+      if (!btn) return;
+      const id = btn.getAttribute('data-id');
+      const res = await fetch('/api/admins/remove', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      if (res.ok) location.reload();
+    });
+
+    document.getElementById('pwd-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const el = document.getElementById('pwd-msg');
+      const currentPassword = document.getElementById('cur-pwd').value;
+      const newPassword = document.getElementById('new-pwd').value;
+      const res = await fetch('/api/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        showMsg(el, true, 'رمز عبور پنل با موفقیت تغییر یافت.');
+        document.getElementById('cur-pwd').value = '';
+        document.getElementById('new-pwd').value = '';
+      } else {
+        showMsg(el, false, data.error || 'خطا در تغییر رمز عبور');
+      }
+    });
   </script>
 </body>
 </html>`;
@@ -1109,99 +1467,48 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
+    const isHttps = url.protocol === 'https:';
+    const hasKv = Boolean(env && env.BOT_KV);
+    const cfg = await loadPanelConfig(env);
 
-    // 1. Setup UI when opening the Worker URL in a browser
-    if (request.method === 'GET' && (path === '/' || path === '/setup')) {
-      const html = renderSetupPage(
-        url.origin,
-        Boolean(env && env.BOT_KV),
-        Boolean(env && env.BOT_TOKEN)
-      );
-      return new Response(html, {
-        headers: { 'Content-Type': 'text/html; charset=utf-8' },
-      });
-    }
-
-    // 2. Register Bot Token & set Telegram Webhook to this Worker's URL
-    if (request.method === 'POST' && path === '/setup') {
+    // Public: Login endpoint
+    if (request.method === 'POST' && path === '/api/login') {
       try {
         const body = await request.json();
-        let token = (body.token || '').trim();
-        if (body.useEnv && env && env.BOT_TOKEN) {
-          token = env.BOT_TOKEN.trim();
+        const passHash = await sha256Hex(body.password || '');
+        if (passHash !== cfg.passwordHash) {
+          return Response.json({ ok: false, error: 'رمز عبور نادرست است.' }, { status: 401 });
         }
-        if (!TOKEN_REGEX.test(token)) {
-          return Response.json(
-            { ok: false, error: 'فرمت توکن تلگرام نامعتبر است.' },
-            { status: 400 }
-          );
-        }
-
-        const me = await tgApi(token, 'getMe', {});
-        if (!me.ok) {
-          return Response.json(
-            { ok: false, error: `توکن توسط تلگرام تأیید نشد: ${me.description || 'Invalid token'}` },
-            { status: 400 }
-          );
-        }
-
-        let webhookUrl = `${url.origin}/wh/${token}`;
-        const webhookPayload = {
-          url: webhookUrl,
-          allowed_updates: ['message', 'callback_query'],
-          drop_pending_updates: true,
-        };
-
-        if (env && env.BOT_KV) {
-          const secret = crypto.randomUUID().replace(/-/g, '');
-          await env.BOT_KV.put('BOT_TOKEN', token);
-          await env.BOT_KV.put('WEBHOOK_SECRET', secret);
-          webhookUrl = `${url.origin}/wh`;
-          webhookPayload.url = webhookUrl;
-          webhookPayload.secret_token = secret;
-        }
-
-        const whRes = await tgApi(token, 'setWebhook', webhookPayload);
-        if (!whRes.ok) {
-          return Response.json(
-            { ok: false, error: `خطا در تنظیم وبهوک: ${whRes.description || 'setWebhook failed'}` },
-            { status: 400 }
-          );
-        }
-
-        await tgApi(token, 'setMyCommands', {
-          commands: [{ command: 'start', description: 'شروع و باز کردن منوی ربات' }],
+        const expMs = Date.now() + 7 * 24 * 60 * 60 * 1000;
+        const sessionVal = await signSessionToken(cfg.sessionSecret, expMs);
+        const cookie = `panel_session=${encodeURIComponent(sessionVal)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${isHttps ? '; Secure' : ''}`;
+        return new Response(JSON.stringify({ ok: true }), {
+          headers: { 'Content-Type': 'application/json', 'Set-Cookie': cookie },
         });
-
-        return Response.json({
-          ok: true,
-          username: me.result.username,
-          firstName: me.result.first_name,
-          webhookUrl,
-        });
-      } catch (err) {
-        return Response.json(
-          { ok: false, error: err instanceof Error ? err.message : 'خطای سرور' },
-          { status: 500 }
-        );
+      } catch {
+        return Response.json({ ok: false, error: 'درخواست نامعتبر' }, { status: 400 });
       }
     }
 
-    // 3. Telegram Webhook handler (Zero-DB path `/wh/<token>` or KV-backed `/wh`)
+    if (request.method === 'POST' && path === '/api/logout') {
+      const cookie = `panel_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${isHttps ? '; Secure' : ''}`;
+      return new Response(JSON.stringify({ ok: true }), {
+        headers: { 'Content-Type': 'application/json', 'Set-Cookie': cookie },
+      });
+    }
+
+    // Telegram Webhook handler (Zero-DB path `/wh/<token>` or KV-backed `/wh`)
     if (request.method === 'POST' && (path === '/wh' || path.startsWith('/wh/'))) {
       try {
         let token = '';
         if (path.startsWith('/wh/')) {
           token = decodeURIComponent(path.slice('/wh/'.length));
-        } else if (env && env.BOT_KV) {
-          const expectedSecret = await env.BOT_KV.get('WEBHOOK_SECRET');
+        } else {
           const gotSecret = request.headers.get('X-Telegram-Bot-Api-Secret-Token');
-          if (expectedSecret && gotSecret !== expectedSecret) {
+          if (cfg.webhookSecret && gotSecret && gotSecret !== cfg.webhookSecret) {
             return new Response('Forbidden', { status: 403 });
           }
-          token = (await env.BOT_KV.get('BOT_TOKEN')) || '';
-        } else if (env && env.BOT_TOKEN) {
-          token = env.BOT_TOKEN;
+          token = cfg.botToken || (env && env.BOT_TOKEN) || '';
         }
 
         if (!TOKEN_REGEX.test(token)) {
@@ -1209,10 +1516,138 @@ export default {
         }
 
         const update = await request.json();
-        await handleTelegramUpdate(token, update);
+        await handleTelegramUpdate(token, update, cfg, env);
         return new Response('OK', { status: 200 });
       } catch {
         return new Response('OK', { status: 200 });
+      }
+    }
+
+    // Check panel session for browser UI & admin API routes
+    const sessionCookie = getCookie(request, 'panel_session');
+    const isAuthenticated = await verifySessionToken(cfg.sessionSecret, sessionCookie);
+
+    if (request.method === 'GET' && (path === '/' || path === '/setup')) {
+      const html = isAuthenticated
+        ? renderAdminDashboard(url.origin, hasKv, cfg)
+        : renderLoginPage();
+      return new Response(html, {
+        headers: { 'Content-Type': 'text/html; charset=utf-8' },
+      });
+    }
+
+    if (path.startsWith('/api/')) {
+      if (!isAuthenticated) {
+        return Response.json({ ok: false, error: 'نیاز به ورود به پنل است.' }, { status: 401 });
+      }
+
+      if (request.method === 'POST' && path === '/api/setup') {
+        try {
+          const body = await request.json();
+          const token = String(body.token || '').trim();
+          if (!TOKEN_REGEX.test(token)) {
+            return Response.json({ ok: false, error: 'فرمت توکن تلگرام نامعتبر است.' }, { status: 400 });
+          }
+
+          const me = await tgApi(token, 'getMe', {});
+          if (!me.ok) {
+            return Response.json(
+              { ok: false, error: `توکن توسط تلگرام تأیید نشد: ${me.description || 'Invalid token'}` },
+              { status: 400 }
+            );
+          }
+
+          const webhookUrl = hasKv ? `${url.origin}/wh` : `${url.origin}/wh/${token}`;
+          const webhookPayload = {
+            url: webhookUrl,
+            allowed_updates: ['message', 'callback_query'],
+            drop_pending_updates: true,
+          };
+          if (hasKv) {
+            webhookPayload.secret_token = cfg.webhookSecret;
+          }
+
+          const whRes = await tgApi(token, 'setWebhook', webhookPayload);
+          if (!whRes.ok) {
+            return Response.json(
+              { ok: false, error: `خطا در تنظیم وبهوک: ${whRes.description || 'setWebhook failed'}` },
+              { status: 400 }
+            );
+          }
+
+          await tgApi(token, 'setMyCommands', {
+            commands: [{ command: 'start', description: 'شروع و باز کردن منوی ربات' }],
+          });
+
+          cfg.botToken = token;
+          cfg.botUsername = me.result.username || '';
+          cfg.webhookUrl = webhookUrl;
+          await savePanelConfig(env, cfg);
+
+          return Response.json({
+            ok: true,
+            username: cfg.botUsername,
+            webhookUrl,
+          });
+        } catch (err) {
+          return Response.json(
+            { ok: false, error: err instanceof Error ? err.message : 'خطای سرور' },
+            { status: 500 }
+          );
+        }
+      }
+
+      if (request.method === 'POST' && path === '/api/admins/add') {
+        try {
+          const body = await request.json();
+          const name = String(body.name || '').trim();
+          const id = String(body.id || '').trim();
+          if (!name) {
+            return Response.json({ ok: false, error: 'نام دلخواه فرد را وارد کنید.' }, { status: 400 });
+          }
+          if (!NUMERIC_ID_REGEX.test(id)) {
+            return Response.json({ ok: false, error: 'آیدی عددی تلگرام باید فقط شامل اعداد (۴ تا ۲۰ رقم) باشد.' }, { status: 400 });
+          }
+          if (cfg.admins.some((a) => String(a.id) === id)) {
+            return Response.json({ ok: false, error: 'این آیدی عددی قبلاً در لیست ثبت شده است.' }, { status: 400 });
+          }
+          cfg.admins.push({ id, name, addedAt: new Date().toISOString() });
+          await savePanelConfig(env, cfg);
+          return Response.json({ ok: true, admins: cfg.admins });
+        } catch {
+          return Response.json({ ok: false, error: 'درخواست نامعتبر' }, { status: 400 });
+        }
+      }
+
+      if (request.method === 'POST' && path === '/api/admins/remove') {
+        try {
+          const body = await request.json();
+          const id = String(body.id || '').trim();
+          cfg.admins = cfg.admins.filter((a) => String(a.id) !== id);
+          await savePanelConfig(env, cfg);
+          return Response.json({ ok: true, admins: cfg.admins });
+        } catch {
+          return Response.json({ ok: false, error: 'درخواست نامعتبر' }, { status: 400 });
+        }
+      }
+
+      if (request.method === 'POST' && path === '/api/password') {
+        try {
+          const body = await request.json();
+          const curHash = await sha256Hex(body.currentPassword || '');
+          if (curHash !== cfg.passwordHash) {
+            return Response.json({ ok: false, error: 'رمز فعلی نادرست است.' }, { status: 400 });
+          }
+          const newPwd = String(body.newPassword || '');
+          if (newPwd.length < 4) {
+            return Response.json({ ok: false, error: 'رمز جدید باید حداقل ۴ کاراکتر باشد.' }, { status: 400 });
+          }
+          cfg.passwordHash = await sha256Hex(newPwd);
+          await savePanelConfig(env, cfg);
+          return Response.json({ ok: true });
+        } catch {
+          return Response.json({ ok: false, error: 'درخواست نامعتبر' }, { status: 400 });
+        }
       }
     }
 

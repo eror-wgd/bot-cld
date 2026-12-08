@@ -19,30 +19,40 @@ export const DeployGuide: React.FC = () => {
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
         <h3 className="text-base font-semibold text-slate-900">
-          ۰۱. دیپلوی مستقیم از پنل کلادفلر (بدون نیاز به ترمینال)
+          ۰۱. دیپلوی در کلادفلر و اتصال KV برای ذخیره رمز و ادمین‌ها
         </h3>
         <ol className="space-y-3 text-sm text-slate-600 leading-7 list-decimal list-inside">
           <li>
             وارد داشبورد Cloudflare شوید و از منوی{' '}
             <span className="font-medium text-slate-900">Workers &amp; Pages</span> یک{' '}
-            <span className="font-medium text-slate-900">Create Worker</span> جدید بسازید.
-          </li>
-          <li>
-            روی <span className="font-medium text-slate-900">Edit code</span> بزنید و کل محتوای فایل{' '}
+            <span className="font-medium text-slate-900">Create Worker</span> جدید بسازید و کد{' '}
             <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
               worker.js
             </code>{' '}
-            را جایگزین کد پیش‌فرض کنید.
+            را داخل آن جایگزین و <span className="font-medium text-slate-900">Deploy</span> کنید.
           </li>
           <li>
-            دکمه <span className="font-medium text-slate-900">Deploy</span> را بزنید تا آدرس{' '}
+            از منوی <span className="font-medium text-slate-900">Storage &amp; Databases &gt; KV</span> یک Namespace بسازید و در تنظیمات ورکر (
+            <span className="font-medium text-slate-900">Settings &gt; Bindings</span>) آن را با نام دقیق{' '}
+            <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
+              BOT_KV
+            </code>{' '}
+            به ورکر متصل کنید تا رمز عبور، توکن و لیست ادمین‌ها دائمی ذخیره شوند.
+          </li>
+          <li>
+            آدرس ورکر (
             <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800" dir="ltr">
               https://your-worker.workers.dev
+            </code>
+            ) را باز کنید و با رمز پیش‌فرض{' '}
+            <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
+              admin
             </code>{' '}
-            ساخته شود.
+            وارد پنل شوید (در اولین فرصت رمز را از داخل پنل تغییر دهید).
           </li>
           <li>
-            آدرس ورکر را در مرورگر باز کنید؛ صفحه راه‌اندازی باز می‌شود و توکن ربات تلگرام را از شما می‌خواهد. پس از ثبت توکن، وبهوک خودکار روی آدرس همان ورکر تنظیم و ربات فعال می‌شود.
+            در پنل ورکر توکن ربات تلگرام را ثبت کنید (وبهوک خودکار روی آدرس ورکر تنظیم می‌شود) و سپس{' '}
+            <strong>نام دلخواه + آیدی عددی</strong> ادمین‌های مجاز ربات را اضافه کنید.
           </li>
         </ol>
       </div>
@@ -56,11 +66,11 @@ export const DeployGuide: React.FC = () => {
           <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
             wrangler.toml
           </code>{' '}
-          به صورت آماده در کنار{' '}
+          در کنار{' '}
           <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
             worker.js
           </code>{' '}
-          قرار دارد. کافی است فایل‌ها را در یک پوشه قرار دهید و دستور زیر را اجرا کنید:
+          آماده است. در صورت نیاز شناسه KV خود را در آن وارد کرده و دستور زیر را اجرا کنید:
         </p>
 
         <div
@@ -89,17 +99,14 @@ export const DeployGuide: React.FC = () => {
 
         <div className="pt-2 border-t border-slate-100 space-y-2 text-xs text-slate-600 leading-6">
           <div className="font-medium text-slate-900">
-            چرا این ورکر بدون KV هم کار می‌کند؟
+            نحوه یافتن آیدی عددی کاربران برای لیست ادمین‌ها
           </div>
           <p>
-            هنگام ثبت توکن در صفحه اصلی ورکر، مسیر وبهوک به شکل{' '}
+            اگر فردی هنوز در پنل ورکر اضافه نشده باشد و ربات را{' '}
             <code className="font-mono bg-slate-100 px-1 rounded text-slate-800" dir="ltr">
-              /wh/&lt;BOT_TOKEN&gt;
+              /start
             </code>{' '}
-            روی خود ورکر ثبت می‌شود. اگر مایل باشید توکن را در KV ذخیره کنید، کافی است یک KV Namespace با نام{' '}
-            <code className="font-mono bg-slate-100 px-1 rounded text-slate-800">BOT_KV</code> به ورکر متصل کنید تا به صورت خودکار از مسیر امن{' '}
-            <code className="font-mono bg-slate-100 px-1 rounded text-slate-800">/wh</code> به همراه{' '}
-            <code className="font-mono bg-slate-100 px-1 rounded text-slate-800">secret_token</code> استفاده شود.
+            کند، ربات پیام دسترسی غیرمجاز را به همراه آیدی عددی همان کاربر نمایش می‌دهد تا بتوانید به راحتی آن را در پنل ورکر ثبت کنید. کاربرانی که اضافه شوند بدون نیاز به ذخیره در دیتابیس جداگانه، به امکانات ربات دسترسی خواهند داشت.
           </p>
         </div>
       </div>
