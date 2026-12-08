@@ -59,18 +59,28 @@ export const DeployGuide: React.FC = () => {
 
       <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
         <h3 className="text-base font-semibold text-slate-900">
-          ۰۲. دیپلوی با Wrangler CLI (اختیاری)
+          ۰۲. دیپلوی مستقیم از ریپوزیتوری گیت‌هاب یا Wrangler CLI
         </h3>
         <p className="text-sm text-slate-600 leading-7">
-          فایل{' '}
-          <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
-            wrangler.toml
-          </code>{' '}
-          در کنار{' '}
+          فایل‌های{' '}
           <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
             worker.js
           </code>{' '}
-          آماده است. در صورت نیاز شناسه KV خود را در آن وارد کرده و دستور زیر را اجرا کنید:
+          و{' '}
+          <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
+            wrangler.toml
+          </code>{' '}
+          در ریشه مخزن{' '}
+          <a
+            href="https://github.com/eror-wgd/bot-cld"
+            target="_blank"
+            rel="noreferrer"
+            className="text-sky-700 hover:underline font-mono text-xs"
+            dir="ltr"
+          >
+            eror-wgd/bot-cld
+          </a>{' '}
+          قرار دارند. هنگام اتصال ریپوزیتوری در Cloudflare Workers نیازی به دستور Build برای ورکر نیست و وبهوک به صورت خودکار روی دامنه ورکر تنظیم می‌شود:
         </p>
 
         <div
