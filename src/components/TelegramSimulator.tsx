@@ -17,6 +17,7 @@ import {
   WG_DNS_OPTIONS,
   generateDnsCodes,
   generateWireGuardConfig,
+  toBoldItalic,
   validateConfigName,
   type DnsResult,
   type WireGuardResult,
@@ -854,17 +855,13 @@ export const TelegramSimulator: React.FC = () => {
 
               {/* Exact Screenshot 1 Caption Preview */}
               <div className="text-xs leading-6 space-y-2.5 text-left">
-                <div className="font-bold tracking-wide text-sm">
-                  PICKO PING SERVICE ࿐࿐
-                </div>
+                <div className="text-sm">𝗣𝗜𝗖𝗞𝗢 𝗣𝗜𝗡𝗚 𝗦𝗘𝗥𝗩𝗜𝗖𝗘 ࿐࿐</div>
                 <div>
-                  Server Country 『{COUNTRIES[screen.cIdx]?.flag}{' '}
-                  <span className="italic">{COUNTRIES[screen.cIdx]?.enName}</span>』
+                  Server Country『{COUNTRIES[screen.cIdx]?.flag}{' '}
+                  {toBoldItalic(COUNTRIES[screen.cIdx]?.enName || '')}』
                 </div>
-                <div className="font-bold italic">WireGuard config</div>
-                <div>
-                  Ping range <span className="italic">2 0ᵐˢ &amp; 8 0ᵐˢ</span>
-                </div>
+                <div>{toBoldItalic('WireGuard config')}</div>
+                <div>𝖯𝗂𝗇𝗀 𝗋𝖺𝗇𝗀𝖾 ２０ᵐˢ &amp;８０ᵐˢ</div>
                 <div className="space-y-1">
                   <div>
                     ➢{' '}
@@ -872,9 +869,9 @@ export const TelegramSimulator: React.FC = () => {
                       href="https://play.google.com/store/apps/details?id=com.wireguard.android"
                       target="_blank"
                       rel="noreferrer"
-                      className="font-bold italic underline"
+                      className="underline"
                     >
-                      Download WireGuard.APK
+                      {toBoldItalic('Download WireGuard.APK')}
                     </a>
                   </div>
                   <div>
@@ -883,9 +880,9 @@ export const TelegramSimulator: React.FC = () => {
                       href="https://play.google.com/store/apps/details?id=com.zaneschepke.wireguardautotunnel"
                       target="_blank"
                       rel="noreferrer"
-                      className="font-bold italic underline"
+                      className="underline"
                     >
-                      Download WG Tunnel.APK
+                      {toBoldItalic('Download WG Tunnel.APK')}
                     </a>
                   </div>
                 </div>
@@ -913,32 +910,32 @@ export const TelegramSimulator: React.FC = () => {
                   )}
                 </button>
 
-                <div className="text-[11px] font-medium">
+                <div className="text-[11px]">
                   <a
                     href="https://t.me/PickoGaming"
                     target="_blank"
                     rel="noreferrer"
                     className="underline"
                   >
-                    CHANEL
+                    ᴄʜᴀɴᴇʟ
                   </a>{' '}
-                  |{' '}
+                  ∣{' '}
                   <a
                     href="https://t.me/picko_gp"
                     target="_blank"
                     rel="noreferrer"
                     className="underline"
                   >
-                    GROUP
+                    ɢʀᴏᴜᴘ
                   </a>{' '}
-                  |{' '}
+                  ∣{' '}
                   <a
                     href="https://t.me/addlist/hUtH6Ed5TFpjOGE0"
                     target="_blank"
                     rel="noreferrer"
                     className="underline"
                   >
-                    FOLDER
+                    ғᴏʟᴅᴇʀ
                   </a>
                 </div>
               </div>
@@ -1163,22 +1160,18 @@ export const TelegramSimulator: React.FC = () => {
 
               {screen.kind === 'dns_done' && (
                 <div dir="ltr" className="space-y-2.5 text-xs text-left text-white">
-                  <div className="font-bold text-sm tracking-wide">
-                    PICKO PING SERVICE ࿐࿐
-                  </div>
+                  <div className="text-sm">𝗣𝗜𝗖𝗞𝗢 𝗣𝗜𝗡𝗚 𝗦𝗘𝗥𝗩𝗜𝗖𝗘 ࿐࿐</div>
                   <div>
-                    Server Country 『{screen.result.country.flag}{' '}
-                    <span className="italic">{screen.result.country.enName}</span>』
+                    Server Country『{screen.result.country.flag}{' '}
+                    {toBoldItalic(screen.result.country.enName)}』
                   </div>
-                  <div className="font-bold italic">Dns Code</div>
-                  <div>
-                    Ping range <span className="italic">2 0ᵐˢ &amp; 8 0ᵐˢ</span>
-                  </div>
+                  <div>𝘿𝙣𝙨 𝘾𝙤𝙙𝙚</div>
+                  <div>𝖯𝗂𝗇𝗀 𝗋𝖺𝗇𝗀𝖾 ２０ᵐˢ &amp;８０ᵐˢ</div>
 
-                  {/* Tap-to-copy DNS blocks matching Screenshot 2 */}
+                  {/* Tap-to-copy DNS blocks matching exact template */}
                   <div className="space-y-2 pt-1">
                     <div className="space-y-1">
-                      <div className="text-xs">𝐼𝒫𝓋-⁴ dns</div>
+                      <div className="text-xs">𝐼℘ꪜ-⁴   dns</div>
                       <button
                         type="button"
                         onClick={() => copyCode('p4', screen.result.primaryDnsIp)}
@@ -1192,7 +1185,7 @@ export const TelegramSimulator: React.FC = () => {
                     </div>
 
                     <div className="space-y-1">
-                      <div className="text-xs">𝐼𝒫𝓋-⁴ dns</div>
+                      <div className="text-xs">𝐼℘ꪜ-⁴   dns</div>
                       <button
                         type="button"
                         onClick={() => copyCode('g4', screen.result.generatedIpv4)}
@@ -1207,8 +1200,11 @@ export const TelegramSimulator: React.FC = () => {
 
                     {screen.result.ipv6Enabled && screen.result.ipv6Alpha && screen.result.ipv6Beta && (
                       <>
+                        <div className="text-xs tracking-wide opacity-90">
+                          〰➰〰〰➰〰〰➰〰〰➰
+                        </div>
                         <div className="space-y-1">
-                          <div className="text-xs">𝐼𝒫𝓋-⁶ dns</div>
+                          <div className="text-xs">𝐼℘ꪜ-⁶   dns</div>
                           <button
                             type="button"
                             onClick={() => copyCode('v6a', screen.result.ipv6Alpha!)}
@@ -1221,7 +1217,7 @@ export const TelegramSimulator: React.FC = () => {
                           </button>
                         </div>
                         <div className="space-y-1">
-                          <div className="text-xs">𝐼𝒫𝓋-⁶ dns</div>
+                          <div className="text-xs">𝐼℘ꪜ-⁶   dns</div>
                           <button
                             type="button"
                             onClick={() => copyCode('v6b', screen.result.ipv6Beta!)}
@@ -1236,7 +1232,7 @@ export const TelegramSimulator: React.FC = () => {
                       </>
                     )}
 
-                    <div className="font-bold italic">(Tap to copy)</div>
+                    <div> (𝙏𝙖𝙥 𝙩𝙤 𝙘𝙤𝙥𝙮)</div>
                   </div>
 
                   {/* Expandable Hashtags Quote */}
@@ -1261,32 +1257,32 @@ export const TelegramSimulator: React.FC = () => {
                     )}
                   </button>
 
-                  <div className="text-[11px] font-medium">
+                  <div className="text-[11px]">
                     <a
                       href="https://t.me/PickoGaming"
                       target="_blank"
                       rel="noreferrer"
                       className="underline"
                     >
-                      CHANEL
+                      ᴄʜᴀɴᴇʟ
                     </a>{' '}
-                    |{' '}
+                    ∣{' '}
                     <a
                       href="https://t.me/picko_gp"
                       target="_blank"
                       rel="noreferrer"
                       className="underline"
                     >
-                      GROUP
+                      ɢʀᴏᴜᴘ
                     </a>{' '}
-                    |{' '}
+                    ∣{' '}
                     <a
                       href="https://t.me/addlist/hUtH6Ed5TFpjOGE0"
                       target="_blank"
                       rel="noreferrer"
                       className="underline"
                     >
-                      FOLDER
+                      ғᴏʟᴅᴇʀ
                     </a>
                   </div>
                 </div>

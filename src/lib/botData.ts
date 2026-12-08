@@ -223,16 +223,27 @@ function generateValidBase64Key(): string {
   return btoa(s);
 }
 
+export function toBoldItalic(str: string): string {
+  return [...str]
+    .map((ch) => {
+      const c = ch.charCodeAt(0);
+      if (c >= 65 && c <= 90) return String.fromCodePoint(0x1d63c + (c - 65));
+      if (c >= 97 && c <= 122) return String.fromCodePoint(0x1d656 + (c - 97));
+      return ch;
+    })
+    .join('');
+}
+
 export function buildWireGuardCaption(country: CountryOption): string {
   return (
-    `<b>PICKO PING SERVICE ࿐࿐</b>\n\n` +
-    `Server Country 『${country.flag} <i>${country.enName}</i>』\n\n` +
-    `<b><i>WireGuard config</i></b>\n\n` +
-    `Ping range <i>2 0ᵐˢ &amp; 8 0ᵐˢ</i>\n\n` +
-    `➢ <b><i><a href="https://play.google.com/store/apps/details?id=com.wireguard.android">Download WireGuard.APK</a></i></b>\n\n` +
-    `➢ <b><i><a href="https://play.google.com/store/apps/details?id=com.zaneschepke.wireguardautotunnel">Download WG Tunnel.APK</a></i></b>\n\n` +
-    `<blockquote expandable>#WireGuard\n#WG\n#WgTunnel\n#Free</blockquote>\n\n` +
-    `<a href="https://t.me/PickoGaming">CHANEL</a> | <a href="https://t.me/picko_gp">GROUP</a> | <a href="https://t.me/addlist/hUtH6Ed5TFpjOGE0">FOLDER</a>`
+    `𝗣𝗜𝗖𝗞𝗢 𝗣𝗜𝗡𝗚 𝗦𝗘𝗥𝗩𝗜𝗖𝗘 ࿐࿐\n\n` +
+    `Server Country『${country.flag} ${toBoldItalic(country.enName)}』\n\n` +
+    `${toBoldItalic('WireGuard config')}\n\n` +
+    `𝖯𝗂𝗇𝗀 𝗋𝖺𝗇𝗀𝖾 ２０ᵐˢ &amp;８０ᵐˢ\n\n` +
+    `➢ <a href="https://play.google.com/store/apps/details?id=com.wireguard.android">${toBoldItalic('Download WireGuard.APK')}</a>\n\n` +
+    `➢ <a href="https://play.google.com/store/apps/details?id=com.zaneschepke.wireguardautotunnel">${toBoldItalic('Download WG Tunnel.APK')}</a>\n\n` +
+    `<blockquote expandable>#WireGuard\n#WG\n#WgTunnel\n#Free</blockquote>\n` +
+    `<a href="https://t.me/PickoGaming">ᴄʜᴀɴᴇʟ</a> ∣ <a href="https://t.me/picko_gp">ɢʀᴏᴜᴘ</a> ∣ <a href="https://t.me/addlist/hUtH6Ed5TFpjOGE0">ғᴏʟᴅᴇʀ</a>`
   );
 }
 

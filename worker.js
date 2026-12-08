@@ -175,19 +175,30 @@ function generateValidBase64Key() {
   return btoa(s);
 }
 
+function toBoldItalic(str) {
+  return [...String(str)]
+    .map((ch) => {
+      const c = ch.charCodeAt(0);
+      if (c >= 65 && c <= 90) return String.fromCodePoint(0x1d63c + (c - 65));
+      if (c >= 97 && c <= 122) return String.fromCodePoint(0x1d656 + (c - 97));
+      return ch;
+    })
+    .join('');
+}
+
 function buildFooterLinksHtml() {
-  return `<a href="https://t.me/PickoGaming">CHANEL</a> | <a href="https://t.me/picko_gp">GROUP</a> | <a href="https://t.me/addlist/hUtH6Ed5TFpjOGE0">FOLDER</a>`;
+  return `<a href="https://t.me/PickoGaming">ᴄʜᴀɴᴇʟ</a> ∣ <a href="https://t.me/picko_gp">ɢʀᴏᴜᴘ</a> ∣ <a href="https://t.me/addlist/hUtH6Ed5TFpjOGE0">ғᴏʟᴅᴇʀ</a>`;
 }
 
 function buildWireGuardCaption(country) {
   return (
-    `<b>PICKO PING SERVICE ࿐࿐</b>\n\n` +
-    `Server Country 『${country.flag} <i>${escapeHtml(country.enName)}</i>』\n\n` +
-    `<b><i>WireGuard config</i></b>\n\n` +
-    `Ping range <i>2 0ᵐˢ &amp; 8 0ᵐˢ</i>\n\n` +
-    `➢ <b><i><a href="https://play.google.com/store/apps/details?id=com.wireguard.android">Download WireGuard.APK</a></i></b>\n\n` +
-    `➢ <b><i><a href="https://play.google.com/store/apps/details?id=com.zaneschepke.wireguardautotunnel">Download WG Tunnel.APK</a></i></b>\n\n` +
-    `<blockquote expandable>#WireGuard\n#WG\n#WgTunnel\n#Free</blockquote>\n\n` +
+    `𝗣𝗜𝗖𝗞𝗢 𝗣𝗜𝗡𝗚 𝗦𝗘𝗥𝗩𝗜𝗖𝗘 ࿐࿐\n\n` +
+    `Server Country『${country.flag} ${toBoldItalic(country.enName)}』\n\n` +
+    `${toBoldItalic('WireGuard config')}\n\n` +
+    `𝖯𝗂𝗇𝗀 𝗋𝖺𝗇𝗀𝖾 ２０ᵐˢ &amp;８０ᵐˢ\n\n` +
+    `➢ <a href="https://play.google.com/store/apps/details?id=com.wireguard.android">${toBoldItalic('Download WireGuard.APK')}</a>\n\n` +
+    `➢ <a href="https://play.google.com/store/apps/details?id=com.zaneschepke.wireguardautotunnel">${toBoldItalic('Download WG Tunnel.APK')}</a>\n\n` +
+    `<blockquote expandable>#WireGuard\n#WG\n#WgTunnel\n#Free</blockquote>\n` +
     buildFooterLinksHtml()
   );
 }
@@ -653,26 +664,27 @@ function getDnsGeneratedView(cIdx, dIdx, v6) {
   );
 
   const ipv6Block = ipv6Enabled
-    ? `𝐼𝒫𝓋-⁶ dns\n` +
+    ? `〰➰〰〰➰〰〰➰〰〰➰\n` +
+      `𝐼℘ꪜ-⁶   dns\n` +
       `<code>${ipv6Alpha}</code>\n` +
-      `𝐼𝒫𝓋-⁶ dns\n` +
+      `𝐼℘ꪜ-⁶   dns\n` +
       `<code>${ipv6Beta}</code>\n`
     : '';
 
   const hashtags = ipv6Enabled ? '#DNS\n#IPV4_IPV6\n#Free' : '#DNS\n#IPV4\n#free';
 
   const text =
-    `<b>PICKO PING SERVICE ࿐࿐</b>\n\n` +
-    `Server Country 『${country.flag} <i>${escapeHtml(country.enName)}</i>』\n\n` +
-    `<b><i>Dns Code</i></b>\n\n` +
-    `Ping range <i>2 0ᵐˢ &amp; 8 0ᵐˢ</i>\n\n` +
-    `𝐼𝒫𝓋-⁴ dns\n` +
+    `𝗣𝗜𝗖𝗞𝗢 𝗣𝗜𝗡𝗚 𝗦𝗘𝗥𝗩𝗜𝗖𝗘 ࿐࿐\n\n` +
+    `Server Country『${country.flag} ${toBoldItalic(country.enName)}』\n\n` +
+    `𝘿𝙣𝙨 𝘾𝙤𝙙𝙚\n\n` +
+    `𝖯𝗂𝗇𝗀 𝗋𝖺𝗇𝗀𝖾 ２０ᵐˢ &amp;８０ᵐˢ\n\n` +
+    `𝐼℘ꪜ-⁴   dns\n` +
     `<code>${escapeHtml(primaryDnsIp)}</code>\n` +
-    `𝐼𝒫𝓋-⁴ dns\n` +
+    `𝐼℘ꪜ-⁴   dns\n` +
     `<code>${generatedIpv4}</code>\n` +
     ipv6Block +
-    `<b><i>(Tap to copy)</i></b>\n\n` +
-    `<blockquote expandable>${hashtags}</blockquote>\n\n` +
+    ` (𝙏𝙖𝙥 𝙩𝙤 𝙘𝙤𝙥𝙮)\n` +
+    `<blockquote expandable>${hashtags}</blockquote>\n` +
     buildFooterLinksHtml();
 
   const toggleV6 = ipv6Enabled ? 0 : 1;
