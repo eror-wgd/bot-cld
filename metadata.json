@@ -1,0 +1,6 @@
+{
+  "name": "WG & DNS Bot Studio",
+  "description": "استودیو ساخت و تست ربات تلگرام تولید کانفیگ WireGuard و DNS روی Cloudflare Workers (worker.js)",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
