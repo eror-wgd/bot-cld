@@ -3,8 +3,14 @@ main = "worker.js"
 compatibility_date = "2026-01-01"
 workers_dev = true
 
-# برای ذخیره دائمی رمز پنل، توکن ربات و لیست ادمین‌های مجاز در کلادفلر،
-# یک KV Namespace ساخته و شناسه آن را اینجا قرار دهید (یا در پنل کلادفلر با نام BOT_KV متصل کنید):
+# پیشنهادی (همگام‌سازی فوری و بدون تأخیر لیست ادمین‌ها، آمار و رمز پنل):
+# یک دیتابیس D1 در کلادفلر بسازید و با نام BOT_DB متصل کنید:
+# [[d1_databases]]
+# binding = "BOT_DB"
+# database_name = "bot-cld-db"
+# database_id = "YOUR_D1_DATABASE_ID"
+
+# جایگزین (KV Namespace با نام BOT_KV):
 # [[kv_namespaces]]
 # binding = "BOT_KV"
 # id = "YOUR_KV_NAMESPACE_ID"

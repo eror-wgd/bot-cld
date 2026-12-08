@@ -112,7 +112,7 @@ export const WorkerCodePanel: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           <div className="lg:col-span-6 space-y-2.5">
             <h3 className="text-base font-semibold text-slate-900">
-              پنل مدیریت رمزدار داخل worker.js
+              پنل مدیریت رمزدار و آمار لحظه‌ای داخل worker.js
             </h3>
             <p className="text-sm text-slate-600 leading-7">
               با باز کردن آدرس ورکر در مرورگر، ابتدا صفحه ورود با رمز عبور (پیش‌فرض{' '}
@@ -123,15 +123,16 @@ export const WorkerCodePanel: React.FC = () => {
             </p>
             <ul className="text-xs text-slate-600 space-y-1.5 leading-6">
               <li>
-                ۱. ثبت توکن ربات تلگرام، اعتبارسنجی با{' '}
+                ۱. مشاهده آمار لحظه‌ای (تعداد ادمین‌ها، کانفیگ‌های وایرگارد و DNS ساخته‌شده و وضعیت وبهوک) با دکمه <strong>بروزرسانی آمار</strong>.
+              </li>
+              <li>
+                ۲. ثبت توکن ربات تلگرام، اعتبارسنجی با{' '}
                 <code className="font-mono text-slate-800">getMe</code> و تنظیم خودکار وبهوک روی دامنه ورکر.
               </li>
               <li>
-                ۲. افزودن و حذف نامحدود ادمین‌های ربات با <strong>نام دلخواه</strong> و{' '}
-                <strong>آیدی عددی تلگرام</strong> (فقط افراد ثبت‌شده امکان استفاده از ربات را دارند).
-              </li>
-              <li>
-                ۳. تغییر رمز عبور پنل ورکر در هر زمان از بخش تنظیمات امنیتی داخل پنل.
+                ۳. افزودن و حذف نامحدود ادمین‌های ربات با پشتیبانی فوری از{' '}
+                <code className="font-mono text-slate-800">BOT_DB</code> (D1) و{' '}
+                <code className="font-mono text-slate-800">BOT_KV</code>، به‌همراه تغییر رمز پنل.
               </li>
             </ul>
           </div>
@@ -139,8 +140,8 @@ export const WorkerCodePanel: React.FC = () => {
           <div className="lg:col-span-6 bg-slate-900 rounded-xl border border-slate-800 p-5 text-slate-100 space-y-3.5">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>پیش‌نمایش پنل GET / ورکر</span>
-              <span className="font-mono" dir="ltr">
-                https://your-bot.workers.dev/
+              <span className="px-2.5 py-1 rounded bg-emerald-600 text-white text-[11px] font-semibold">
+                🔄 بروزرسانی آمار
               </span>
             </div>
 
@@ -152,9 +153,9 @@ export const WorkerCodePanel: React.FC = () => {
                 </div>
               </div>
               <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 space-y-1">
-                <div className="text-slate-400">وبهوک خودکار</div>
+                <div className="text-slate-400">وبهوک و آمار زنده</div>
                 <div className="font-mono text-emerald-400" dir="ltr">
-                  /wh + secret_token
+                  /api/stats + /wh
                 </div>
               </div>
             </div>
@@ -178,7 +179,7 @@ export const WorkerCodePanel: React.FC = () => {
             </div>
 
             <div className="flex items-center justify-between pt-2 border-t border-slate-800 text-[11px] text-slate-400">
-              <span>ذخیره‌سازی تنظیمات و ادمین‌ها در KV (BOT_KV)</span>
+              <span>ذخیره همزمان در D1 (BOT_DB) یا KV (BOT_KV)</span>
               <span className="inline-flex items-center gap-1 text-sky-400">
                 <span>Protected Panel</span>
                 <ExternalLink className="w-3 h-3" />

@@ -19,25 +19,29 @@ export const DeployGuide: React.FC = () => {
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
         <h3 className="text-base font-semibold text-slate-900">
-          ۰۱. دیپلوی در کلادفلر و اتصال KV برای ذخیره رمز و ادمین‌ها
+          ۰۱. دیپلوی در کلادفلر و اتصال دیتابیس برای اعمال فوری ادمین‌ها
         </h3>
         <ol className="space-y-3 text-sm text-slate-600 leading-7 list-decimal list-inside">
           <li>
             وارد داشبورد Cloudflare شوید و از منوی{' '}
-            <span className="font-medium text-slate-900">Workers &amp; Pages</span> یک{' '}
-            <span className="font-medium text-slate-900">Create Worker</span> جدید بسازید و کد{' '}
+            <span className="font-medium text-slate-900">Workers &amp; Pages</span> کد{' '}
             <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
               worker.js
             </code>{' '}
-            را داخل آن جایگزین و <span className="font-medium text-slate-900">Deploy</span> کنید.
+            را دیپلوی کنید (یا مستقیم به مخزن گیت‌هاب متصل کنید).
           </li>
           <li>
-            از منوی <span className="font-medium text-slate-900">Storage &amp; Databases &gt; KV</span> یک Namespace بسازید و در تنظیمات ورکر (
+            <strong>بسیار مهم (برای اعمال آنی افزودن و حذف کاربر):</strong> از بخش{' '}
+            <span className="font-medium text-slate-900">Storage &amp; Databases &gt; D1 SQL Database</span> یک دیتابیس رایگان بسازید و در تنظیمات ورکر (
             <span className="font-medium text-slate-900">Settings &gt; Bindings</span>) آن را با نام دقیق{' '}
+            <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
+              BOT_DB
+            </code>{' '}
+            متصل کنید. (جدول‌ها خودکار ساخته می‌شوند؛ اگر فقط{' '}
             <code className="font-mono text-xs bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">
               BOT_KV
             </code>{' '}
-            به ورکر متصل کنید تا رمز عبور، توکن و لیست ادمین‌ها دائمی ذخیره شوند.
+            وصل شود، تغییرات KV تا ۶۰ ثانیه در لبه‌های کلادفلر کش می‌ماند.)
           </li>
           <li>
             آدرس ورکر (
@@ -51,8 +55,8 @@ export const DeployGuide: React.FC = () => {
             وارد پنل شوید (در اولین فرصت رمز را از داخل پنل تغییر دهید).
           </li>
           <li>
-            در پنل ورکر توکن ربات تلگرام را ثبت کنید (وبهوک خودکار روی آدرس ورکر تنظیم می‌شود) و سپس{' '}
-            <strong>نام دلخواه + آیدی عددی</strong> ادمین‌های مجاز ربات را اضافه کنید.
+            توکن ربات و لیست ادمین‌ها را ثبت کنید و در هر زمان با دکمه{' '}
+            <strong>«🔄 بروزرسانی آمار»</strong> وضعیت واقعی وبهوک تلگرام و آمار ربات را بررسی کنید.
           </li>
         </ol>
       </div>
