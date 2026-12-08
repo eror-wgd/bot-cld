@@ -112,27 +112,27 @@ export const WorkerCodePanel: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           <div className="lg:col-span-6 space-y-2.5">
             <h3 className="text-base font-semibold text-slate-900">
-              پنل مدیریت رمزدار و آمار لحظه‌ای داخل worker.js
+              پنل مدیریت رمزدار داخل worker.js (فقط توکن، ادمین‌ها و رمز)
             </h3>
             <p className="text-sm text-slate-600 leading-7">
               با باز کردن آدرس ورکر در مرورگر، ابتدا صفحه ورود با رمز عبور (پیش‌فرض{' '}
               <code className="font-mono text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">
                 admin
               </code>
-              ) نمایش داده می‌شود. پس از ورود به پنل ورکر امکانات زیر در دسترس است:
+              ) نمایش داده می‌شود. هیچ آمار ساخت وایرگارد یا DNS در ربات ثبت نمی‌شود و داخل پنل فقط بخش‌های زیر وجود دارد:
             </p>
             <ul className="text-xs text-slate-600 space-y-1.5 leading-6">
               <li>
-                ۱. مشاهده آمار لحظه‌ای (تعداد ادمین‌ها، کانفیگ‌های وایرگارد و DNS ساخته‌شده و وضعیت وبهوک) با دکمه <strong>بروزرسانی آمار</strong>.
+                ۱. ثبت توکن ربات تلگرام، اعتبارسنجی با{' '}
+                <code className="font-mono text-slate-800">getMe</code> و مشاهده وضعیت آنلاین وبهوک با دکمه <strong>بروزرسانی پنل</strong>.
               </li>
               <li>
-                ۲. ثبت توکن ربات تلگرام، اعتبارسنجی با{' '}
-                <code className="font-mono text-slate-800">getMe</code> و تنظیم خودکار وبهوک روی دامنه ورکر.
-              </li>
-              <li>
-                ۳. افزودن و حذف نامحدود ادمین‌های ربات با پشتیبانی فوری از{' '}
+                ۲. افزودن و حذف نامحدود ادمین‌های ربات با پشتیبانی فوری از{' '}
                 <code className="font-mono text-slate-800">BOT_DB</code> (D1) و{' '}
-                <code className="font-mono text-slate-800">BOT_KV</code>، به‌همراه تغییر رمز پنل.
+                <code className="font-mono text-slate-800">BOT_KV</code>.
+              </li>
+              <li>
+                ۳. بخش امنیت و تغییر رمز ورود پنل ورکر در هر زمان.
               </li>
             </ul>
           </div>
@@ -141,21 +141,21 @@ export const WorkerCodePanel: React.FC = () => {
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>پیش‌نمایش پنل GET / ورکر</span>
               <span className="px-2.5 py-1 rounded bg-emerald-600 text-white text-[11px] font-semibold">
-                🔄 بروزرسانی آمار
+                🔄 بروزرسانی پنل
               </span>
             </div>
 
             <div className="grid grid-cols-2 gap-2 text-[11px]">
               <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 space-y-1">
-                <div className="text-slate-400">ورود و تغییر رمز</div>
+                <div className="text-slate-400">امنیت و تغییر رمز</div>
                 <div className="font-mono text-sky-300" dir="ltr">
                   default: admin
                 </div>
               </div>
               <div className="p-2.5 rounded-lg bg-slate-950 border border-slate-800 space-y-1">
-                <div className="text-slate-400">وبهوک و آمار زنده</div>
+                <div className="text-slate-400">وبهوک و همگام‌سازی</div>
                 <div className="font-mono text-emerald-400" dir="ltr">
-                  /api/stats + /wh
+                  /api/status + /wh
                 </div>
               </div>
             </div>

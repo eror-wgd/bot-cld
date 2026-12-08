@@ -163,16 +163,9 @@ const NAME_REGEX = /^[A-Za-z0-9]{1,15}$/;
 const TOKEN_REGEX = /^\d{6,15}:[A-Za-z0-9_-]{20,}$/;
 const NUMERIC_ID_REGEX = /^\d{4,20}$/;
 const KV_CONFIG_KEY = 'PANEL_CONFIG_V1';
-const KV_STATS_KEY = 'PANEL_STATS_V1';
 
-// Volatile RAM fallbacks when neither BOT_DB nor BOT_KV is bound
+// Volatile RAM fallback when neither BOT_DB nor BOT_KV is bound
 let volatilePanelConfig = null;
-let volatileStats = {
-  wgGenerated: 0,
-  dnsGenerated: 0,
-  blockedRequests: 0,
-  lastActivityAt: '',
-};
 let d1SchemaReady = false;
 
 function escapeHtml(str) {
@@ -267,9 +260,6 @@ async function ensureD1Schema(db) {
     .run();
   await db
     .prepare('CREATE TABLE IF NOT EXISTS bot_admins (id TEXT PRIMARY KEY, name TEXT NOT NULL, added_at TEXT NOT NULL)')
-    .run();
-  await db
-    .prepare('CREATE TABLE IF NOT EXISTS bot_counters (name TEXT PRIMARY KEY, val INTEGER NOT NULL DEFAULT 0)')
     .run();
   d1SchemaReady = true;
 }
@@ -402,82 +392,6 @@ async function removeAdminRecord(env, cfg, id) {
   cfg.admins = cfg.admins.filter((a) => String(a.id) !== id);
   await savePanelConfig(env, cfg);
   return cfg.admins;
-}
-
-async function loadStats(env) {
-  const mode = getStorageMode(env);
-  if (mode === 'd1') {
-    await ensureD1Schema(env.BOT_DB);
-    const rows = await env.BOT_DB.prepare('SELECT name, val FROM bot_counters').all();
-    const meta = await env.BOT_DB.prepare('SELECT value FROM bot_config WHERE key = ?')
-      .bind('lastActivityAt')
-      .first();
-    const map = {};
-    for (const r of rows?.results || []) {
-      map[r.name] = Number(r.val || 0);
-    }
-    return {
-      wgGenerated: map.wgGenerated || 0,
-      dnsGenerated: map.dnsGenerated || 0,
-      blockedRequests: map.blockedRequests || 0,
-      lastActivityAt: meta?.value || '',
-    };
-  }
-
-  if (mode === 'kv') {
-    try {
-      const raw = await env.BOT_KV.get(KV_STATS_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        return {
-          wgGenerated: Number(parsed.wgGenerated || 0),
-          dnsGenerated: Number(parsed.dnsGenerated || 0),
-          blockedRequests: Number(parsed.blockedRequests || 0),
-          lastActivityAt: parsed.lastActivityAt || '',
-        };
-      }
-    } catch {
-      // Ignore parse error
-    }
-  }
-
-  return { ...volatileStats };
-}
-
-async function incrementStat(env, field) {
-  const now = new Date().toISOString();
-  const mode = getStorageMode(env);
-
-  if (mode === 'd1') {
-    try {
-      await ensureD1Schema(env.BOT_DB);
-      await env.BOT_DB.prepare(
-        'INSERT INTO bot_counters (name, val) VALUES (?, 1) ON CONFLICT(name) DO UPDATE SET val = val + 1'
-      )
-        .bind(field)
-        .run();
-      await env.BOT_DB.prepare('INSERT OR REPLACE INTO bot_config (key, value) VALUES (?, ?)')
-        .bind('lastActivityAt', now)
-        .run();
-    } catch {
-      // Non-fatal
-    }
-    return;
-  }
-
-  volatileStats[field] = Number(volatileStats[field] || 0) + 1;
-  volatileStats.lastActivityAt = now;
-
-  if (mode === 'kv') {
-    try {
-      const cur = await loadStats(env);
-      cur[field] = Number(cur[field] || 0) + 1;
-      cur.lastActivityAt = now;
-      await env.BOT_KV.put(KV_STATS_KEY, JSON.stringify(cur));
-    } catch {
-      // Non-fatal
-    }
-  }
 }
 
 function isAuthorizedTelegramUser(userId, cfg, env) {
@@ -1031,7 +945,6 @@ async function handleTelegramUpdate(token, update, cfg, env) {
 
   // Enforce Admin Whitelist
   if (!isAuthorizedTelegramUser(fromId, cfg, env)) {
-    await incrementStat(env, 'blockedRequests');
     if (update.callback_query) {
       await tgApi(token, 'answerCallbackQuery', {
         callback_query_id: update.callback_query.id,
@@ -1143,7 +1056,6 @@ async function handleTelegramUpdate(token, update, cfg, env) {
           configText,
           buildWireGuardCaption(country)
         );
-        await incrementStat(env, 'wgGenerated');
 
         await renderSingleMessage(
           token,
@@ -1206,7 +1118,6 @@ async function handleTelegramUpdate(token, update, cfg, env) {
         const dIdx = Number(parts[3] || 0);
         const v6 = Number(parts[4] ?? 1);
         const view = getDnsGeneratedView(cIdx, dIdx, v6);
-        await incrementStat(env, 'dnsGenerated');
         await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
         return;
       }
@@ -1388,7 +1299,7 @@ function renderLoginPage() {
 </html>`;
 }
 
-function renderAdminDashboard(origin, storageMode, cfg, stats) {
+function renderAdminDashboard(origin, storageMode, cfg) {
   const adminsHtml =
     cfg.admins.length === 0
       ? '<tr><td colspan="3" style="text-align:center;color:#94a3b8;padding:16px;">هنوز هیچ ادمینی ثبت نشده است (هیچ کاربری به ربات دسترسی ندارد).</td></tr>'
@@ -1458,15 +1369,7 @@ function renderAdminDashboard(origin, storageMode, cfg, stats) {
       border-radius: 14px;
       padding: 22px;
     }
-    .card-head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-    .card h2 { margin: 0 0 6px; font-size: 16px; }
+    .card h2 { margin: 0 0 8px; font-size: 16px; }
     .card p { margin: 0 0 14px; font-size: 13px; color: #94a3b8; line-height: 1.7; }
     .warn {
       padding: 12px 14px;
@@ -1486,19 +1389,6 @@ function renderAdminDashboard(origin, storageMode, cfg, stats) {
       font-size: 12px;
       line-height: 1.9;
     }
-    .stats-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 12px;
-    }
-    .stat-box {
-      background: #0f172a;
-      border: 1px solid #334155;
-      border-radius: 10px;
-      padding: 14px;
-    }
-    .stat-label { font-size: 12px; color: #94a3b8; margin-bottom: 6px; }
-    .stat-val { font-size: 22px; font-weight: 700; color: #38bdf8; font-variant-numeric: tabular-nums; }
     .sync-meta {
       margin-top: 12px;
       padding: 10px 12px;
@@ -1564,43 +1454,12 @@ function renderAdminDashboard(origin, storageMode, cfg, stats) {
         </div>
       </div>
       <div class="topbar-actions">
-        <button id="top-refresh-btn" type="button" class="green" style="font-size:12px;padding:8px 14px;">🔄 بروزرسانی آمار</button>
+        <button id="top-refresh-btn" type="button" class="green" style="font-size:12px;padding:8px 14px;">🔄 بروزرسانی پنل</button>
         <button id="logout-btn" type="button" class="slate">خروج</button>
       </div>
     </header>
 
     ${storageNotice}
-
-    <!-- 0. Live Stats & Webhook Sync -->
-    <section class="card">
-      <div class="card-head">
-        <div>
-          <h2 style="margin:0;">آمار لحظه‌ای و وضعیت همگام‌سازی</h2>
-        </div>
-        <button id="refresh-stats-btn" type="button" class="green">🔄 بروزرسانی آمار</button>
-      </div>
-      <div class="stats-grid">
-        <div class="stat-box">
-          <div class="stat-label">ادمین‌های مجاز ربات</div>
-          <div id="stat-admins" class="stat-val">${cfg.admins.length}</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">وایرگارد ساخته‌شده</div>
-          <div id="stat-wg" class="stat-val">${stats.wgGenerated}</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">کد DNS ساخته‌شده</div>
-          <div id="stat-dns" class="stat-val">${stats.dnsGenerated}</div>
-        </div>
-        <div class="stat-box">
-          <div class="stat-label">تلاش غیرمجاز مسدودشده</div>
-          <div id="stat-blocked" class="stat-val">${stats.blockedRequests}</div>
-        </div>
-      </div>
-      <div id="sync-meta" class="sync-meta">
-        وضعیت ربات: ${cfg.botUsername ? '@' + escapeHtml(cfg.botUsername) : 'ثبت‌نشده'} · برای بررسی آنلاین وبهوک تلگرام و دریافت آخرین آمار روی «بروزرسانی آمار» بزنید.
-      </div>
-    </section>
 
     <!-- 1. Bot Token & Webhook -->
     <section class="card">
@@ -1612,6 +1471,9 @@ function renderAdminDashboard(origin, storageMode, cfg, stats) {
             : 'توکن ربات را از @BotFather دریافت و ثبت کنید تا وبهوک خودکار روی آدرس همین ورکر فعال شود.'
         }
       </p>
+      <div id="sync-meta" class="sync-meta" style="margin-bottom:14px;">
+        وضعیت اتصال وبهوک: ${cfg.botUsername ? '@' + escapeHtml(cfg.botUsername) : 'ثبت‌نشده'}
+      </div>
       <form id="token-form">
         <label for="bot-token">توکن جدید ربات (Bot Token)</label>
         <div style="display:flex;gap:10px;flex-wrap:wrap;">
@@ -1627,7 +1489,7 @@ function renderAdminDashboard(origin, storageMode, cfg, stats) {
       <h2 id="admins-heading">۲. مدیریت ادمین‌های مجاز ربات (${cfg.admins.length} نفر)</h2>
       <p>
         فقط کاربرانی که نام و آیدی عددی تلگرام آن‌ها در این لیست ثبت شده باشند اجازه استفاده از ربات را دارند.
-        پس از افزودن یا حذف کاربر، لیست و آمار بلافاصله بروزرسانی می‌شود.
+        هیچ آمار مصرفی در پنل ذخیره نمی‌شود و فقط توکن و لیست ادمین‌ها نگهداری می‌شوند.
       </p>
       <form id="admin-form">
         <div class="grid2">
@@ -1642,7 +1504,7 @@ function renderAdminDashboard(origin, storageMode, cfg, stats) {
         </div>
         <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;">
           <button id="add-admin-btn" type="submit" class="green">➕ افزودن ادمین به ربات</button>
-          <button id="sync-after-admin-btn" type="button" class="slate">🔄 بروزرسانی آمار و لیست</button>
+          <button id="sync-after-admin-btn" type="button" class="slate">🔄 بروزرسانی لیست ادمین‌ها</button>
         </div>
       </form>
       <div id="admin-msg" class="msg"></div>
@@ -1701,9 +1563,7 @@ function renderAdminDashboard(origin, storageMode, cfg, stats) {
     function renderAdminsTable(admins) {
       const tbody = document.getElementById('admins-tbody');
       const heading = document.getElementById('admins-heading');
-      const statAdmins = document.getElementById('stat-admins');
       heading.textContent = '۲. مدیریت ادمین‌های مجاز ربات (' + admins.length + ' نفر)';
-      statAdmins.textContent = String(admins.length);
 
       if (!admins.length) {
         tbody.innerHTML = '<tr><td colspan="3" style="text-align:center;color:#94a3b8;padding:16px;">هنوز هیچ ادمینی ثبت نشده است (هیچ کاربری به ربات دسترسی ندارد).</td></tr>';
@@ -1722,26 +1582,22 @@ function renderAdminDashboard(origin, storageMode, cfg, stats) {
         .join('');
     }
 
-    async function refreshStats(silent) {
+    async function refreshPanelStatus(silent) {
       const btns = [
-        document.getElementById('refresh-stats-btn'),
         document.getElementById('top-refresh-btn'),
         document.getElementById('sync-after-admin-btn'),
       ];
       btns.forEach((b) => { if (b) b.disabled = true; });
       try {
-        const res = await fetch('/api/stats?t=' + Date.now(), { cache: 'no-store' });
+        const res = await fetch('/api/status?t=' + Date.now(), { cache: 'no-store' });
         const data = await res.json();
         if (!res.ok || !data.ok) {
           if (!silent) {
-            document.getElementById('sync-meta').textContent = data.error || 'خطا در بروزرسانی آمار';
+            document.getElementById('sync-meta').textContent = data.error || 'خطا در بروزرسانی وضعیت پنل';
           }
           return;
         }
         renderAdminsTable(data.admins || []);
-        document.getElementById('stat-wg').textContent = String(data.stats?.wgGenerated ?? 0);
-        document.getElementById('stat-dns').textContent = String(data.stats?.dnsGenerated ?? 0);
-        document.getElementById('stat-blocked').textContent = String(data.stats?.blockedRequests ?? 0);
 
         const wh = data.webhookInfo;
         let whText = 'وبهوک ثبت نشده';
@@ -1755,7 +1611,7 @@ function renderAdminDashboard(origin, storageMode, cfg, stats) {
         }
         const nowStr = new Date().toLocaleTimeString('fa-IR');
         document.getElementById('sync-meta').innerHTML =
-          whText + ' · آخرین بروزرسانی آمار: <strong>' + esc(nowStr) + '</strong>';
+          whText + ' · آخرین بروزرسانی: <strong>' + esc(nowStr) + '</strong>';
 
         if (data.botUsername) {
           document.getElementById('bot-status-line').innerHTML =
@@ -1770,9 +1626,8 @@ function renderAdminDashboard(origin, storageMode, cfg, stats) {
       }
     }
 
-    document.getElementById('refresh-stats-btn').addEventListener('click', () => refreshStats(false));
-    document.getElementById('top-refresh-btn').addEventListener('click', () => refreshStats(false));
-    document.getElementById('sync-after-admin-btn').addEventListener('click', () => refreshStats(false));
+    document.getElementById('top-refresh-btn').addEventListener('click', () => refreshPanelStatus(false));
+    document.getElementById('sync-after-admin-btn').addEventListener('click', () => refreshPanelStatus(false));
 
     document.getElementById('logout-btn').addEventListener('click', async () => {
       await fetch('/api/logout', { method: 'POST' });
@@ -1794,7 +1649,7 @@ function renderAdminDashboard(origin, storageMode, cfg, stats) {
         const data = await res.json();
         if (res.ok && data.ok) {
           showMsg(el, true, 'ربات @' + esc(data.username) + ' متصل شد. آدرس وبهوک: <code>' + esc(data.webhookUrl) + '</code>');
-          await refreshStats(true);
+          await refreshPanelStatus(true);
         } else {
           showMsg(el, false, esc(data.error || 'خطا در ثبت توکن'));
         }
@@ -1830,7 +1685,7 @@ function renderAdminDashboard(origin, storageMode, cfg, stats) {
               ? 'ادمین فقط در RAM موقت ثبت شد! برای دسترسی واقعی در تلگرام حتماً BOT_DB یا BOT_KV را متصل کنید.'
               : 'ادمین با موفقیت ثبت شد و بلافاصله در ربات فعال است.'
           );
-          await refreshStats(true);
+          await refreshPanelStatus(true);
         } else {
           showMsg(el, false, esc(data.error || 'خطا در افزودن ادمین'));
         }
@@ -1861,7 +1716,7 @@ function renderAdminDashboard(origin, storageMode, cfg, stats) {
               ? 'ادمین حذف شد. (در حالت KV حذف کش در سرور تلگرام ممکن است تا ۶۰ ثانیه زمان ببرد؛ برای حذف فوری از BOT_DB استفاده کنید.)'
               : 'ادمین با موفقیت حذف شد.'
           );
-          await refreshStats(true);
+          await refreshPanelStatus(true);
         } else {
           showMsg(el, false, esc(data.error || 'خطا در حذف ادمین'));
         }
@@ -1890,7 +1745,7 @@ function renderAdminDashboard(origin, storageMode, cfg, stats) {
       }
     });
 
-    refreshStats(true);
+    refreshPanelStatus(true);
   </script>
 </body>
 </html>`;
@@ -1958,9 +1813,8 @@ export default {
     const isAuthenticated = await verifySessionToken(cfg.sessionSecret, sessionCookie);
 
     if (request.method === 'GET' && (path === '/' || path === '/setup')) {
-      const stats = isAuthenticated ? await loadStats(env) : null;
       const html = isAuthenticated
-        ? renderAdminDashboard(url.origin, storageMode, cfg, stats)
+        ? renderAdminDashboard(url.origin, storageMode, cfg)
         : renderLoginPage();
       return new Response(html, {
         headers: {
@@ -1975,9 +1829,8 @@ export default {
         return noCacheJson({ ok: false, error: 'نیاز به ورود به پنل است.' }, 401);
       }
 
-      if (request.method === 'GET' && path === '/api/stats') {
+      if (request.method === 'GET' && path === '/api/status') {
         const freshCfg = await loadPanelConfig(env);
-        const stats = await loadStats(env);
         let webhookInfo = null;
         if (freshCfg.botToken && TOKEN_REGEX.test(freshCfg.botToken)) {
           try {
@@ -1991,7 +1844,6 @@ export default {
           ok: true,
           storageMode,
           admins: freshCfg.admins,
-          stats,
           botUsername: freshCfg.botUsername || '',
           webhookUrl: freshCfg.webhookUrl || '',
           webhookInfo,
