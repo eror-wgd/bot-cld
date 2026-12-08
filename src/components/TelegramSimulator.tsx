@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import {
   ArrowUp,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   FileCode2,
@@ -10,8 +12,8 @@ import {
   Shield,
 } from 'lucide-react';
 import {
-  DNS_COUNTRIES,
-  WG_COUNTRIES,
+  COUNTRIES,
+  FREE_DNS_OPTIONS,
   WG_DNS_OPTIONS,
   generateDnsCodes,
   generateWireGuardConfig,
@@ -24,12 +26,13 @@ type ScreenState =
   | { kind: 'home' }
   | { kind: 'wg_name'; error?: string }
   | { kind: 'wg_country'; name: string; page: number }
-  | { kind: 'wg_dns'; name: string; cIdx: number; dPage: number }
-  | { kind: 'wg_confirm'; name: string; cIdx: number; dIdx: number }
-  | { kind: 'wg_done'; name: string; cIdx: number; dIdx: number; result: WireGuardResult }
+  | { kind: 'wg_dns'; name: string; cIdx: number; dPage: number; v6: 0 | 1 }
+  | { kind: 'wg_confirm'; name: string; cIdx: number; dIdx: number; v6: 0 | 1 }
+  | { kind: 'wg_done'; name: string; cIdx: number; dIdx: number; v6: 0 | 1; result: WireGuardResult }
   | { kind: 'dns_country'; page: number }
-  | { kind: 'dns_selected'; cIdx: number }
-  | { kind: 'dns_done'; cIdx: number; result: DnsResult };
+  | { kind: 'dns_provider'; cIdx: number; dPage: number; v6: 0 | 1 }
+  | { kind: 'dns_confirm'; cIdx: number; dIdx: number; v6: 0 | 1 }
+  | { kind: 'dns_done'; cIdx: number; dIdx: number; v6: 0 | 1; result: DnsResult };
 
 interface TraceLog {
   id: number;
@@ -40,11 +43,27 @@ interface TraceLog {
 
 const PAGE_SIZE = 10;
 
+type TgBtnStyle = 'default' | 'primary' | 'success' | 'danger';
+
+function btnStyleClass(style: TgBtnStyle = 'default'): string {
+  switch (style) {
+    case 'primary':
+      return 'bg-sky-600/85 hover:bg-sky-500 text-white border border-sky-400/30';
+    case 'success':
+      return 'bg-emerald-600/85 hover:bg-emerald-500 text-white border border-emerald-400/30';
+    case 'danger':
+      return 'bg-rose-600/80 hover:bg-rose-500 text-white border border-rose-400/30';
+    default:
+      return 'bg-slate-700/85 hover:bg-slate-600/90 text-white border border-slate-600/40';
+  }
+}
+
 export const TelegramSimulator: React.FC = () => {
   const [screen, setScreen] = useState<ScreenState>({ kind: 'home' });
   const [textInput, setTextInput] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [generatedFile, setGeneratedFile] = useState<WireGuardResult | null>(null);
+  const [quoteExpanded, setQuoteExpanded] = useState(true);
   const [lastCallback, setLastCallback] = useState('/start');
   const [trace, setTrace] = useState<TraceLog[]>([
     {
@@ -117,15 +136,17 @@ export const TelegramSimulator: React.FC = () => {
         const name = parts[2];
         const cIdx = Number(parts[3] || 0);
         const dPage = Number(parts[4] || 0);
-        setScreen({ kind: 'wg_dns', name, cIdx, dPage });
-        pushTrace('editMessageText', cb, `انتخاب DNS وایرگارد (صفحه ${dPage + 1})`);
+        const v6 = (Number(parts[5] ?? 1) === 1 ? 1 : 0) as 0 | 1;
+        setScreen({ kind: 'wg_dns', name, cIdx, dPage, v6 });
+        pushTrace('editMessageText', cb, `انتخاب DNS و وضعیت IPv6=${v6}`);
         return;
       }
       if (action === 'r') {
         const name = parts[2];
         const cIdx = Number(parts[3] || 0);
         const dIdx = Number(parts[4] || 0);
-        setScreen({ kind: 'wg_confirm', name, cIdx, dIdx });
+        const v6 = (Number(parts[5] ?? 1) === 1 ? 1 : 0) as 0 | 1;
+        setScreen({ kind: 'wg_confirm', name, cIdx, dIdx, v6 });
         pushTrace('editMessageText', cb, 'صفحه تأیید نهایی پیش از ساخت کانفیگ');
         return;
       }
@@ -133,12 +154,13 @@ export const TelegramSimulator: React.FC = () => {
         const name = parts[2];
         const cIdx = Number(parts[3] || 0);
         const dIdx = Number(parts[4] || 0);
-        const country = WG_COUNTRIES[cIdx] || WG_COUNTRIES[0];
+        const v6 = (Number(parts[5] ?? 1) === 1 ? 1 : 0) as 0 | 1;
+        const country = COUNTRIES[cIdx] || COUNTRIES[0];
         const dns = WG_DNS_OPTIONS[dIdx] || WG_DNS_OPTIONS[0];
-        const result = generateWireGuardConfig(name, country.value, dns.value);
+        const result = generateWireGuardConfig(name, country, dns.value, v6 === 1);
         setGeneratedFile(result);
-        setScreen({ kind: 'wg_done', name, cIdx, dIdx, result });
-        pushTrace('sendDocument', cb, `ارسال فایل ${result.fileName} و ویرایش پنل`);
+        setScreen({ kind: 'wg_done', name, cIdx, dIdx, v6, result });
+        pushTrace('sendDocument', cb, `ارسال فایل ${result.fileName} با کپشن کامل`);
         return;
       }
     }
@@ -151,18 +173,31 @@ export const TelegramSimulator: React.FC = () => {
         pushTrace('editMessageText', cb, `لیست کشورهای DNS (صفحه ${page + 1})`);
         return;
       }
-      if (action === 's') {
+      if (action === 'd') {
         const cIdx = Number(parts[2] || 0);
-        setScreen({ kind: 'dns_selected', cIdx });
-        pushTrace('editMessageText', cb, `تأیید کشور انتخابی #${cIdx + 1}`);
+        const dPage = Number(parts[3] || 0);
+        const v6 = (Number(parts[4] ?? 1) === 1 ? 1 : 0) as 0 | 1;
+        setScreen({ kind: 'dns_provider', cIdx, dPage, v6 });
+        pushTrace('editMessageText', cb, `انتخاب سرویس DNS بدون Pro (IPv6=${v6})`);
+        return;
+      }
+      if (action === 'r') {
+        const cIdx = Number(parts[2] || 0);
+        const dIdx = Number(parts[3] || 0);
+        const v6 = (Number(parts[4] ?? 1) === 1 ? 1 : 0) as 0 | 1;
+        setScreen({ kind: 'dns_confirm', cIdx, dIdx, v6 });
+        pushTrace('editMessageText', cb, 'تأیید نهایی کشور، DNS پرایمری و IPv6');
         return;
       }
       if (action === 'g') {
         const cIdx = Number(parts[2] || 0);
-        const country = DNS_COUNTRIES[cIdx] || DNS_COUNTRIES[0];
-        const result = generateDnsCodes(country);
-        setScreen({ kind: 'dns_done', cIdx, result });
-        pushTrace('editMessageText', cb, `تولید ۳ کد DNS قابل کپی برای ${country.label}`);
+        const dIdx = Number(parts[3] || 0);
+        const v6 = (Number(parts[4] ?? 1) === 1 ? 1 : 0) as 0 | 1;
+        const country = COUNTRIES[cIdx] || COUNTRIES[0];
+        const dns = FREE_DNS_OPTIONS[dIdx] || FREE_DNS_OPTIONS[0];
+        const result = generateDnsCodes(country, dns, v6 === 1);
+        setScreen({ kind: 'dns_done', cIdx, dIdx, v6, result });
+        pushTrace('editMessageText', cb, `تولید کد DNS با کپشن کامل (IPv6=${v6})`);
         return;
       }
     }
@@ -186,7 +221,7 @@ export const TelegramSimulator: React.FC = () => {
         pushTrace(
           'deleteMessage',
           'text_input',
-          `حذف پیام نامعتبر کاربر و نمایش خطا در همان پیام`
+          'حذف پیام نامعتبر کاربر و نمایش خطا در همان پیام'
         );
         return;
       }
@@ -194,7 +229,7 @@ export const TelegramSimulator: React.FC = () => {
       pushTrace(
         'editMessageText',
         `w:c:${check.sanitized}:0`,
-        `حذف پیام متنی کاربر و انتقال به مرحله انتخاب کشور`
+        'حذف پیام متنی کاربر و انتقال به مرحله انتخاب کشور'
       );
       return;
     }
@@ -232,16 +267,16 @@ export const TelegramSimulator: React.FC = () => {
           <button
             type="button"
             onClick={() => handleCallback('m:wg')}
-            className="w-full rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-3 py-2 text-xs font-medium text-white transition-colors"
+            className={`w-full rounded-lg px-3 py-2 text-xs font-medium transition-colors ${btnStyleClass('primary')}`}
           >
-            🛡️ وایرگارد (WireGuard)
+            🛡️ ساخت کانفیگ وایرگارد (WireGuard)
           </button>
           <button
             type="button"
             onClick={() => handleCallback('m:dns')}
-            className="w-full rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-3 py-2 text-xs font-medium text-white transition-colors"
+            className={`w-full rounded-lg px-3 py-2 text-xs font-medium transition-colors ${btnStyleClass('success')}`}
           >
-            🌐 دی‌ان‌اس (DNS)
+            🌐 تولید دی‌ان‌اس اختصاصی (DNS)
           </button>
         </div>
       );
@@ -253,14 +288,14 @@ export const TelegramSimulator: React.FC = () => {
           <button
             type="button"
             onClick={() => handleCallback('w:rn')}
-            className="w-full rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-3 py-2 text-xs font-medium text-white transition-colors"
+            className={`w-full rounded-lg px-3 py-2 text-xs font-medium transition-colors ${btnStyleClass('primary')}`}
           >
-            🎲 انتخاب نام تصادفی
+            🎲 انتخاب نام تصادفی خودکار
           </button>
           <button
             type="button"
             onClick={() => handleCallback('m:home')}
-            className="w-full rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-3 py-2 text-xs font-medium text-white transition-colors"
+            className={`w-full rounded-lg px-3 py-2 text-xs font-medium transition-colors ${btnStyleClass('danger')}`}
           >
             🔙 بازگشت به منوی اصلی
           </button>
@@ -269,9 +304,9 @@ export const TelegramSimulator: React.FC = () => {
     }
 
     if (screen.kind === 'wg_country') {
-      const totalPages = Math.ceil(WG_COUNTRIES.length / PAGE_SIZE);
+      const totalPages = Math.ceil(COUNTRIES.length / PAGE_SIZE);
       const start = screen.page * PAGE_SIZE;
-      const slice = WG_COUNTRIES.slice(start, start + PAGE_SIZE);
+      const slice = COUNTRIES.slice(start, start + PAGE_SIZE);
       const prev = screen.page > 0 ? screen.page - 1 : totalPages - 1;
       const next = screen.page < totalPages - 1 ? screen.page + 1 : 0;
 
@@ -282,8 +317,8 @@ export const TelegramSimulator: React.FC = () => {
               <button
                 key={start + idx}
                 type="button"
-                onClick={() => handleCallback(`w:d:${screen.name}:${start + idx}:0`)}
-                className="truncate rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-2 py-2 text-[11px] font-medium text-white transition-colors"
+                onClick={() => handleCallback(`w:d:${screen.name}:${start + idx}:0:1`)}
+                className={`truncate rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass(c.isPro ? 'primary' : 'default')}`}
                 title={c.label}
               >
                 {c.label}
@@ -294,7 +329,7 @@ export const TelegramSimulator: React.FC = () => {
             <button
               type="button"
               onClick={() => handleCallback(`w:c:${screen.name}:${prev}`)}
-              className="rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-2 py-1.5 text-[11px] text-white transition-colors"
+              className={`rounded-lg px-2 py-1.5 text-[11px] transition-colors ${btnStyleClass('primary')}`}
             >
               ◀️ قبلی
             </button>
@@ -304,7 +339,7 @@ export const TelegramSimulator: React.FC = () => {
             <button
               type="button"
               onClick={() => handleCallback(`w:c:${screen.name}:${next}`)}
-              className="rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-2 py-1.5 text-[11px] text-white transition-colors"
+              className={`rounded-lg px-2 py-1.5 text-[11px] transition-colors ${btnStyleClass('primary')}`}
             >
               ▶️ بعدی
             </button>
@@ -313,14 +348,14 @@ export const TelegramSimulator: React.FC = () => {
             <button
               type="button"
               onClick={() => handleCallback('m:wg')}
-              className="rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-2 py-2 text-[11px] font-medium text-white transition-colors"
+              className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('danger')}`}
             >
-              🔙 بازگشت (تغییر نام)
+              🔙 تغییر نام
             </button>
             <button
               type="button"
               onClick={() => handleCallback('m:home')}
-              className="rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-2 py-2 text-[11px] font-medium text-white transition-colors"
+              className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('danger')}`}
             >
               🏠 منوی اصلی
             </button>
@@ -335,18 +370,38 @@ export const TelegramSimulator: React.FC = () => {
       const slice = WG_DNS_OPTIONS.slice(start, start + PAGE_SIZE);
       const prev = screen.dPage > 0 ? screen.dPage - 1 : totalPages - 1;
       const next = screen.dPage < totalPages - 1 ? screen.dPage + 1 : 0;
+      const toggledV6 = screen.v6 === 1 ? 0 : 1;
 
       return (
         <div className="space-y-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              handleCallback(
+                `w:d:${screen.name}:${screen.cIdx}:${screen.dPage}:${toggledV6}`
+              )
+            }
+            className={`w-full rounded-lg px-3 py-2 text-xs font-medium transition-colors ${btnStyleClass(
+              screen.v6 === 1 ? 'success' : 'danger'
+            )}`}
+          >
+            {screen.v6 === 1
+              ? '🟢 IPv6: روشن (کلیک برای خاموش کردن)'
+              : '🔴 IPv6: خاموش (کلیک برای روشن کردن)'}
+          </button>
           <div className="grid grid-cols-2 gap-1.5">
             {slice.map((d, idx) => (
               <button
                 key={start + idx}
                 type="button"
                 onClick={() =>
-                  handleCallback(`w:r:${screen.name}:${screen.cIdx}:${start + idx}`)
+                  handleCallback(
+                    `w:r:${screen.name}:${screen.cIdx}:${start + idx}:${screen.v6}`
+                  )
                 }
-                className="truncate rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-2 py-2 text-[11px] font-medium text-white transition-colors"
+                className={`truncate rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass(
+                  d.isPro ? 'primary' : 'default'
+                )}`}
                 title={d.label}
               >
                 {d.label}
@@ -357,9 +412,11 @@ export const TelegramSimulator: React.FC = () => {
             <button
               type="button"
               onClick={() =>
-                handleCallback(`w:d:${screen.name}:${screen.cIdx}:${prev}`)
+                handleCallback(
+                  `w:d:${screen.name}:${screen.cIdx}:${prev}:${screen.v6}`
+                )
               }
-              className="rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-2 py-1.5 text-[11px] text-white transition-colors"
+              className={`rounded-lg px-2 py-1.5 text-[11px] transition-colors ${btnStyleClass('primary')}`}
             >
               ◀️ قبلی
             </button>
@@ -369,9 +426,11 @@ export const TelegramSimulator: React.FC = () => {
             <button
               type="button"
               onClick={() =>
-                handleCallback(`w:d:${screen.name}:${screen.cIdx}:${next}`)
+                handleCallback(
+                  `w:d:${screen.name}:${screen.cIdx}:${next}:${screen.v6}`
+                )
               }
-              className="rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-2 py-1.5 text-[11px] text-white transition-colors"
+              className={`rounded-lg px-2 py-1.5 text-[11px] transition-colors ${btnStyleClass('primary')}`}
             >
               ▶️ بعدی
             </button>
@@ -384,14 +443,14 @@ export const TelegramSimulator: React.FC = () => {
                   `w:c:${screen.name}:${Math.floor(screen.cIdx / PAGE_SIZE)}`
                 )
               }
-              className="rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-2 py-2 text-[11px] font-medium text-white transition-colors"
+              className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('danger')}`}
             >
-              🔙 بازگشت (تغییر کشور)
+              🔙 تغییر کشور
             </button>
             <button
               type="button"
               onClick={() => handleCallback('m:home')}
-              className="rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-2 py-2 text-[11px] font-medium text-white transition-colors"
+              className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('danger')}`}
             >
               🏠 منوی اصلی
             </button>
@@ -401,35 +460,55 @@ export const TelegramSimulator: React.FC = () => {
     }
 
     if (screen.kind === 'wg_confirm') {
+      const toggledV6 = screen.v6 === 1 ? 0 : 1;
       return (
         <div className="space-y-1.5">
           <button
             type="button"
             onClick={() =>
-              handleCallback(`w:g:${screen.name}:${screen.cIdx}:${screen.dIdx}`)
+              handleCallback(
+                `w:g:${screen.name}:${screen.cIdx}:${screen.dIdx}:${screen.v6}`
+              )
             }
-            className="w-full rounded-lg bg-sky-600 hover:bg-sky-500 px-3 py-2 text-xs font-semibold text-white transition-colors"
+            className={`w-full rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${btnStyleClass('success')}`}
           >
-            ⚡ ساخت کانفیگ
+            ⚡ ساخت و ارسال کانفیگ
           </button>
           <button
             type="button"
             onClick={() =>
               handleCallback(
-                `w:d:${screen.name}:${screen.cIdx}:${Math.floor(screen.dIdx / PAGE_SIZE)}`
+                `w:r:${screen.name}:${screen.cIdx}:${screen.dIdx}:${toggledV6}`
               )
             }
-            className="w-full rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-3 py-2 text-xs font-medium text-white transition-colors"
+            className={`w-full rounded-lg px-3 py-2 text-xs font-medium transition-colors ${btnStyleClass(
+              screen.v6 === 1 ? 'success' : 'danger'
+            )}`}
           >
-            🔙 بازگشت (تغییر DNS)
+            {screen.v6 === 1 ? '🟢 IPv6: روشن (تغییر)' : '🔴 IPv6: خاموش (تغییر)'}
           </button>
-          <button
-            type="button"
-            onClick={() => handleCallback('m:home')}
-            className="w-full rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-3 py-2 text-xs font-medium text-white transition-colors"
-          >
-            🏠 منوی اصلی
-          </button>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                handleCallback(
+                  `w:d:${screen.name}:${screen.cIdx}:${Math.floor(
+                    screen.dIdx / PAGE_SIZE
+                  )}:${screen.v6}`
+                )
+              }
+              className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('danger')}`}
+            >
+              🔙 تغییر DNS
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCallback('m:home')}
+              className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('danger')}`}
+            >
+              🏠 منوی اصلی
+            </button>
+          </div>
         </div>
       );
     }
@@ -440,9 +519,11 @@ export const TelegramSimulator: React.FC = () => {
           <button
             type="button"
             onClick={() =>
-              handleCallback(`w:g:${screen.name}:${screen.cIdx}:${screen.dIdx}`)
+              handleCallback(
+                `w:g:${screen.name}:${screen.cIdx}:${screen.dIdx}:${screen.v6}`
+              )
             }
-            className="w-full rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-3 py-2 text-xs font-medium text-white transition-colors"
+            className={`w-full rounded-lg px-3 py-2 text-xs font-medium transition-colors ${btnStyleClass('primary')}`}
           >
             🔄 ساخت مجدد کانفیگ
           </button>
@@ -450,16 +531,18 @@ export const TelegramSimulator: React.FC = () => {
             <button
               type="button"
               onClick={() =>
-                handleCallback(`w:r:${screen.name}:${screen.cIdx}:${screen.dIdx}`)
+                handleCallback(
+                  `w:r:${screen.name}:${screen.cIdx}:${screen.dIdx}:${screen.v6}`
+                )
               }
-              className="rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-2 py-2 text-[11px] font-medium text-white transition-colors"
+              className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('danger')}`}
             >
               🔙 بازگشت
             </button>
             <button
               type="button"
               onClick={() => handleCallback('m:home')}
-              className="rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-2 py-2 text-[11px] font-medium text-white transition-colors"
+              className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('danger')}`}
             >
               🏠 منوی اصلی
             </button>
@@ -469,9 +552,9 @@ export const TelegramSimulator: React.FC = () => {
     }
 
     if (screen.kind === 'dns_country') {
-      const totalPages = Math.ceil(DNS_COUNTRIES.length / PAGE_SIZE);
+      const totalPages = Math.ceil(COUNTRIES.length / PAGE_SIZE);
       const start = screen.page * PAGE_SIZE;
-      const slice = DNS_COUNTRIES.slice(start, start + PAGE_SIZE);
+      const slice = COUNTRIES.slice(start, start + PAGE_SIZE);
       const prev = screen.page > 0 ? screen.page - 1 : totalPages - 1;
       const next = screen.page < totalPages - 1 ? screen.page + 1 : 0;
 
@@ -482,8 +565,10 @@ export const TelegramSimulator: React.FC = () => {
               <button
                 key={start + idx}
                 type="button"
-                onClick={() => handleCallback(`d:s:${start + idx}`)}
-                className="truncate rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-2 py-2 text-[11px] font-medium text-white transition-colors"
+                onClick={() => handleCallback(`d:d:${start + idx}:0:1`)}
+                className={`truncate rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass(
+                  c.isPro ? 'primary' : 'default'
+                )}`}
                 title={c.label}
               >
                 {c.label}
@@ -494,7 +579,7 @@ export const TelegramSimulator: React.FC = () => {
             <button
               type="button"
               onClick={() => handleCallback(`d:p:${prev}`)}
-              className="rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-2 py-1.5 text-[11px] text-white transition-colors"
+              className={`rounded-lg px-2 py-1.5 text-[11px] transition-colors ${btnStyleClass('primary')}`}
             >
               ◀️ قبلی
             </button>
@@ -504,7 +589,7 @@ export const TelegramSimulator: React.FC = () => {
             <button
               type="button"
               onClick={() => handleCallback(`d:p:${next}`)}
-              className="rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-2 py-1.5 text-[11px] text-white transition-colors"
+              className={`rounded-lg px-2 py-1.5 text-[11px] transition-colors ${btnStyleClass('primary')}`}
             >
               ▶️ بعدی
             </button>
@@ -512,7 +597,7 @@ export const TelegramSimulator: React.FC = () => {
           <button
             type="button"
             onClick={() => handleCallback('m:home')}
-            className="w-full rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-3 py-2 text-xs font-medium text-white transition-colors"
+            className={`w-full rounded-lg px-3 py-2 text-xs font-medium transition-colors ${btnStyleClass('danger')}`}
           >
             🔙 بازگشت به منوی اصلی
           </button>
@@ -520,59 +605,180 @@ export const TelegramSimulator: React.FC = () => {
       );
     }
 
-    if (screen.kind === 'dns_selected') {
+    if (screen.kind === 'dns_provider') {
+      const totalPages = Math.ceil(FREE_DNS_OPTIONS.length / PAGE_SIZE);
+      const start = screen.dPage * PAGE_SIZE;
+      const slice = FREE_DNS_OPTIONS.slice(start, start + PAGE_SIZE);
+      const prev = screen.dPage > 0 ? screen.dPage - 1 : totalPages - 1;
+      const next = screen.dPage < totalPages - 1 ? screen.dPage + 1 : 0;
+      const toggledV6 = screen.v6 === 1 ? 0 : 1;
+
       return (
         <div className="space-y-1.5">
           <button
             type="button"
-            onClick={() => handleCallback(`d:g:${screen.cIdx}`)}
-            className="w-full rounded-lg bg-sky-600 hover:bg-sky-500 px-3 py-2 text-xs font-semibold text-white transition-colors"
+            onClick={() =>
+              handleCallback(`d:d:${screen.cIdx}:${screen.dPage}:${toggledV6}`)
+            }
+            className={`w-full rounded-lg px-3 py-2 text-xs font-medium transition-colors ${btnStyleClass(
+              screen.v6 === 1 ? 'success' : 'danger'
+            )}`}
+          >
+            {screen.v6 === 1
+              ? '🟢 IPv6: روشن (نسل ۴ + نسل ۶)'
+              : '🔴 IPv6: خاموش (فقط نسل ۴)'}
+          </button>
+          <div className="grid grid-cols-2 gap-1.5">
+            {slice.map((d, idx) => (
+              <button
+                key={start + idx}
+                type="button"
+                onClick={() =>
+                  handleCallback(`d:r:${screen.cIdx}:${start + idx}:${screen.v6}`)
+                }
+                className={`truncate rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('default')}`}
+                title={d.label}
+              >
+                {d.label}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                handleCallback(`d:d:${screen.cIdx}:${prev}:${screen.v6}`)
+              }
+              className={`rounded-lg px-2 py-1.5 text-[11px] transition-colors ${btnStyleClass('primary')}`}
+            >
+              ◀️ قبلی
+            </button>
+            <div className="flex items-center justify-center rounded-lg bg-slate-800/80 px-2 py-1.5 text-[11px] text-slate-300 tabular-nums">
+              صفحه {screen.dPage + 1} از {totalPages}
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                handleCallback(`d:d:${screen.cIdx}:${next}:${screen.v6}`)
+              }
+              className={`rounded-lg px-2 py-1.5 text-[11px] transition-colors ${btnStyleClass('primary')}`}
+            >
+              ▶️ بعدی
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                handleCallback(`d:p:${Math.floor(screen.cIdx / PAGE_SIZE)}`)
+              }
+              className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('danger')}`}
+            >
+              🔙 تغییر کشور
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCallback('m:home')}
+              className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('danger')}`}
+            >
+              🏠 منوی اصلی
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (screen.kind === 'dns_confirm') {
+      const toggledV6 = screen.v6 === 1 ? 0 : 1;
+      return (
+        <div className="space-y-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              handleCallback(`d:g:${screen.cIdx}:${screen.dIdx}:${screen.v6}`)
+            }
+            className={`w-full rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${btnStyleClass('success')}`}
           >
             ⚡ ساخت DNS
           </button>
           <button
             type="button"
             onClick={() =>
-              handleCallback(`d:p:${Math.floor(screen.cIdx / PAGE_SIZE)}`)
+              handleCallback(`d:r:${screen.cIdx}:${screen.dIdx}:${toggledV6}`)
             }
-            className="w-full rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-3 py-2 text-xs font-medium text-white transition-colors"
+            className={`w-full rounded-lg px-3 py-2 text-xs font-medium transition-colors ${btnStyleClass(
+              screen.v6 === 1 ? 'success' : 'danger'
+            )}`}
           >
-            🔙 بازگشت به لیست کشورها
+            {screen.v6 === 1 ? '🟢 IPv6: روشن (تغییر)' : '🔴 IPv6: خاموش (تغییر)'}
           </button>
-          <button
-            type="button"
-            onClick={() => handleCallback('m:home')}
-            className="w-full rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-3 py-2 text-xs font-medium text-white transition-colors"
-          >
-            🏠 منوی اصلی
-          </button>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                handleCallback(
+                  `d:d:${screen.cIdx}:${Math.floor(screen.dIdx / PAGE_SIZE)}:${screen.v6}`
+                )
+              }
+              className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('danger')}`}
+            >
+              🔙 تغییر DNS
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCallback('m:home')}
+              className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('danger')}`}
+            >
+              🏠 منوی اصلی
+            </button>
+          </div>
         </div>
       );
     }
 
+    const toggledV6 = screen.v6 === 1 ? 0 : 1;
     return (
       <div className="space-y-1.5">
-        <button
-          type="button"
-          onClick={() => handleCallback(`d:g:${screen.cIdx}`)}
-          className="w-full rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-3 py-2 text-xs font-medium text-white transition-colors"
-        >
-          🔄 ساخت کد جدید
-        </button>
-        <button
-          type="button"
-          onClick={() => handleCallback(`d:s:${screen.cIdx}`)}
-          className="w-full rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-3 py-2 text-xs font-medium text-white transition-colors"
-        >
-          🔙 بازگشت
-        </button>
-        <button
-          type="button"
-          onClick={() => handleCallback('m:home')}
-          className="w-full rounded-lg bg-slate-700/80 hover:bg-slate-600/90 px-3 py-2 text-xs font-medium text-white transition-colors"
-        >
-          🏠 منوی اصلی
-        </button>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              handleCallback(`d:g:${screen.cIdx}:${screen.dIdx}:${screen.v6}`)
+            }
+            className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('primary')}`}
+          >
+            🔄 ساخت کد جدید
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              handleCallback(`d:g:${screen.cIdx}:${screen.dIdx}:${toggledV6}`)
+            }
+            className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass(
+              screen.v6 === 1 ? 'danger' : 'success'
+            )}`}
+          >
+            {screen.v6 === 1 ? '🔴 خاموش کردن IPv6' : '🟢 روشن کردن IPv6'}
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              handleCallback(`d:r:${screen.cIdx}:${screen.dIdx}:${screen.v6}`)
+            }
+            className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('danger')}`}
+          >
+            🔙 بازگشت
+          </button>
+          <button
+            type="button"
+            onClick={() => handleCallback('m:home')}
+            className={`rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass('danger')}`}
+          >
+            🏠 منوی اصلی
+          </button>
+        </div>
       </div>
     );
   };
@@ -588,8 +794,8 @@ export const TelegramSimulator: React.FC = () => {
               <Shield className="w-4 h-4" />
             </div>
             <div>
-              <div className="text-sm font-semibold text-white">WG &amp; DNS Bot</div>
-              <div className="text-xs text-slate-400">bot · تک‌پیام بدون دیتابیس</div>
+              <div className="text-sm font-semibold text-white">PICKO PING SERVICE</div>
+              <div className="text-xs text-slate-400">bot · دکمه‌های رنگی · تک‌پیام</div>
             </div>
           </div>
           <button
@@ -603,21 +809,22 @@ export const TelegramSimulator: React.FC = () => {
         </div>
 
         {/* Chat Viewport */}
-        <div className="p-4 sm:p-5 min-h-[470px] flex flex-col justify-end gap-3 bg-slate-950/60">
-          {/* Generated .conf file message when produced */}
+        <div className="p-4 sm:p-5 min-h-[500px] flex flex-col justify-end gap-3 bg-slate-950/70">
+          {/* Generated WireGuard Document Message with Exact Caption */}
           {generatedFile && screen.kind === 'wg_done' && (
-            <div className="self-start max-w-[92%] rounded-xl bg-slate-800 border border-slate-700 p-3.5 text-slate-100 space-y-2.5">
-              <div className="flex items-center justify-between gap-4">
+            <div
+              dir="ltr"
+              className="self-start w-full max-w-[95%] sm:max-w-[88%] rounded-xl bg-indigo-600/90 border border-indigo-400/30 p-4 text-white space-y-3"
+            >
+              <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-lg bg-sky-600/20 border border-sky-500/30 flex items-center justify-center text-sky-400 shrink-0">
-                    <FileCode2 className="w-4 h-4" />
+                  <div className="w-10 h-10 rounded-full bg-white text-indigo-700 flex items-center justify-center shrink-0">
+                    <FileCode2 className="w-5 h-5" />
                   </div>
-                  <div className="text-left" dir="ltr">
-                    <div className="text-xs font-mono font-semibold text-white">
-                      {generatedFile.fileName}
-                    </div>
-                    <div className="text-[11px] text-slate-400 font-mono">
-                      {new Blob([generatedFile.configText]).size} bytes · WireGuard
+                  <div>
+                    <div className="text-sm font-semibold">{generatedFile.fileName}</div>
+                    <div className="text-[11px] text-indigo-100/80 font-mono">
+                      {new Blob([generatedFile.configText]).size} B CONF
                     </div>
                   </div>
                 </div>
@@ -625,29 +832,118 @@ export const TelegramSimulator: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => copyCode('conf', generatedFile.configText)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-slate-700 hover:bg-slate-600 text-[11px] text-white transition-colors"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white/15 hover:bg-white/25 text-[11px] text-white transition-colors"
                   >
                     {copiedKey === 'conf' ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <Check className="w-3.5 h-3.5 text-emerald-300" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
-                    <span>کپی</span>
+                    <span>Copy .conf</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => downloadConf(generatedFile)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-sky-600 hover:bg-sky-500 text-[11px] font-medium text-white transition-colors"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-white text-indigo-900 hover:bg-indigo-50 text-[11px] font-semibold transition-colors"
                   >
                     <Download className="w-3.5 h-3.5" />
-                    <span>دانلود</span>
+                    <span>Download</span>
                   </button>
                 </div>
               </div>
-              <pre
-                dir="ltr"
-                className="p-2.5 rounded-lg bg-slate-950/90 border border-slate-800 text-[11px] leading-relaxed font-mono text-slate-300 overflow-x-auto max-h-40"
-              >
+
+              {/* Exact Screenshot 1 Caption Preview */}
+              <div className="text-xs leading-6 space-y-2.5 text-left">
+                <div className="font-bold tracking-wide text-sm">
+                  PICKO PING SERVICE ࿐࿐
+                </div>
+                <div>
+                  Server Country 『{COUNTRIES[screen.cIdx]?.flag}{' '}
+                  <span className="italic">{COUNTRIES[screen.cIdx]?.enName}</span>』
+                </div>
+                <div className="font-bold italic">WireGuard config</div>
+                <div>
+                  Ping range <span className="italic">2 0ᵐˢ &amp; 8 0ᵐˢ</span>
+                </div>
+                <div className="space-y-1">
+                  <div>
+                    ➢{' '}
+                    <a
+                      href="https://play.google.com/store/apps/details?id=com.wireguard.android"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-bold italic underline"
+                    >
+                      Download WireGuard.APK
+                    </a>
+                  </div>
+                  <div>
+                    ➢{' '}
+                    <a
+                      href="https://play.google.com/store/apps/details?id=com.zaneschepke.wireguardautotunnel"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-bold italic underline"
+                    >
+                      Download WG Tunnel.APK
+                    </a>
+                  </div>
+                </div>
+
+                {/* Expandable Quote Block */}
+                <button
+                  type="button"
+                  onClick={() => setQuoteExpanded((v) => !v)}
+                  className="w-full text-left rounded-lg bg-white/15 border-l-2 border-white/70 px-3 py-2 space-y-0.5 text-[11px]"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="underline">#WireGuard</span>
+                    {quoteExpanded ? (
+                      <ChevronUp className="w-3.5 h-3.5 opacity-80" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5 opacity-80" />
+                    )}
+                  </div>
+                  {quoteExpanded && (
+                    <div className="space-y-0.5 underline">
+                      <div>#WG</div>
+                      <div>#WgTunnel</div>
+                      <div>#Free</div>
+                    </div>
+                  )}
+                </button>
+
+                <div className="text-[11px] font-medium">
+                  <a
+                    href="https://t.me/PickoGaming"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline"
+                  >
+                    CHANEL
+                  </a>{' '}
+                  |{' '}
+                  <a
+                    href="https://t.me/picko_gp"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline"
+                  >
+                    GROUP
+                  </a>{' '}
+                  |{' '}
+                  <a
+                    href="https://t.me/addlist/hUtH6Ed5TFpjOGE0"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline"
+                  >
+                    FOLDER
+                  </a>
+                </div>
+              </div>
+
+              <pre className="p-2.5 rounded-lg bg-slate-950/75 border border-white/15 text-[11px] leading-relaxed font-mono text-slate-200 overflow-x-auto max-h-36">
                 {generatedFile.configText}
               </pre>
             </div>
@@ -655,14 +951,20 @@ export const TelegramSimulator: React.FC = () => {
 
           {/* Single Editable Bot Control Message */}
           <div className="self-start w-full max-w-[95%] sm:max-w-[88%] space-y-1.5">
-            <div className="rounded-xl bg-slate-800 border border-slate-700/80 p-4 text-sm text-slate-100 leading-relaxed">
+            <div
+              className={`rounded-xl p-4 text-sm text-slate-100 leading-relaxed border ${
+                screen.kind === 'dns_done'
+                  ? 'bg-sky-700/85 border-sky-400/30'
+                  : 'bg-slate-800 border-slate-700/80'
+              }`}
+            >
               {screen.kind === 'home' && (
                 <div className="space-y-2">
-                  <div className="font-semibold text-white">
-                    🤖 ربات تولید کانفیگ WireGuard و DNS
-                  </div>
-                  <p className="text-xs text-slate-300">
-                    لطفاً یکی از سرویس‌های زیر را انتخاب کنید:
+                  <div className="font-bold text-white">⚡ PICKO PING SERVICE</div>
+                  <p className="text-xs text-slate-300 leading-6">
+                    🤖 به ربات ساخت کانفیگ <b>WireGuard</b> و <b>DNS</b> خوش آمدید.
+                    <br />
+                    برای شروع یکی از بخش‌های زیر را انتخاب کنید:
                   </p>
                 </div>
               )}
@@ -670,7 +972,7 @@ export const TelegramSimulator: React.FC = () => {
               {screen.kind === 'wg_name' && (
                 <div className="space-y-2">
                   {screen.error && (
-                    <div className="p-2.5 rounded-lg bg-red-950/80 border border-red-800/80 text-xs text-red-200">
+                    <div className="p-2.5 rounded-lg bg-rose-950/85 border border-rose-700/80 text-xs text-rose-200">
                       ❌ {screen.error}
                     </div>
                   )}
@@ -678,9 +980,9 @@ export const TelegramSimulator: React.FC = () => {
                     🛡️ ساخت کانفیگ وایرگارد — مرحله ۱ از ۳
                   </div>
                   <p className="text-xs text-slate-300 leading-6">
-                    لطفاً یک نام برای کانفیگ خود تایپ و ارسال کنید:
+                    📝 لطفاً یک نام دلخواه برای فایل کانفیگ ارسال کنید:
                     <br />• کمتر از ۱۶ کاراکتر (۱ تا ۱۵ حرف)
-                    <br />• فقط حروف انگلیسی (a-z, A-Z) و اعداد (0-9)
+                    <br />• فقط حروف انگلیسی کوچک و بزرگ (a-z, A-Z) و اعداد (0-9)
                     <br />• بدون فاصله (Space)
                   </p>
                 </div>
@@ -694,31 +996,43 @@ export const TelegramSimulator: React.FC = () => {
                   <div className="text-xs text-slate-300">
                     📝 نام کانفیگ:{' '}
                     <code className="px-1.5 py-0.5 rounded bg-slate-900 text-sky-300 font-mono">
-                      {screen.name}
+                      {screen.name}.conf
                     </code>
                   </div>
                   <p className="text-xs text-slate-300">
-                    لطفاً کشور سرور مورد نظر را انتخاب کنید:
+                    🌍 کشور سرور مورد نظر خود را انتخاب کنید (کشورهای آبی‌رنگ سرور ویژه هستند):
                   </p>
                 </div>
               )}
 
               {screen.kind === 'wg_dns' && (
-                <div className="space-y-1.5">
-                  <div className="font-semibold text-white">
+                <div className="space-y-1.5 text-xs">
+                  <div className="text-sm font-semibold text-white">
                     🛡️ ساخت کانفیگ وایرگارد — مرحله ۳ از ۳
                   </div>
-                  <div className="text-xs text-slate-300">
-                    📝 نام کانفیگ:{' '}
+                  <div className="text-slate-300">
+                    📝 نام فایل:{' '}
                     <code className="px-1.5 py-0.5 rounded bg-slate-900 text-sky-300 font-mono">
-                      {screen.name}
+                      {screen.name}.conf
                     </code>
                   </div>
-                  <div className="text-xs text-slate-300">
-                    🌍 کشور: <span className="font-semibold text-white">{WG_COUNTRIES[screen.cIdx]?.label}</span>
+                  <div className="text-slate-300">
+                    🌍 کشور:{' '}
+                    <span className="font-semibold text-white">
+                      {COUNTRIES[screen.cIdx]?.flag} {COUNTRIES[screen.cIdx]?.faName} ·{' '}
+                      {COUNTRIES[screen.cIdx]?.enName}
+                    </span>
                   </div>
-                  <p className="text-xs text-slate-300 pt-1">
-                    لطفاً DNS مورد نظر خود را انتخاب کنید:
+                  <div className="text-slate-300">
+                    📡 وضعیت IPv6:{' '}
+                    <span className="font-semibold text-white">
+                      {screen.v6 === 1
+                        ? '🟢 روشن (نسل ۴ + نسل ۶)'
+                        : '🔴 خاموش (بدون DNS نسل ۶)'}
+                    </span>
+                  </div>
+                  <p className="text-slate-300 pt-1">
+                    🧭 دی‌ان‌اس مورد نظر خود را انتخاب کنید:
                   </p>
                 </div>
               )}
@@ -726,7 +1040,7 @@ export const TelegramSimulator: React.FC = () => {
               {screen.kind === 'wg_confirm' && (
                 <div className="space-y-2 text-xs">
                   <div className="text-sm font-semibold text-white">
-                    🛡️ تأیید و ساخت کانفیگ وایرگارد
+                    🛡️ تأیید نهایی کانفیگ وایرگارد
                   </div>
                   <div>
                     📝 نام فایل:{' '}
@@ -737,7 +1051,8 @@ export const TelegramSimulator: React.FC = () => {
                   <div>
                     🌍 کشور:{' '}
                     <span className="font-semibold text-white">
-                      {WG_COUNTRIES[screen.cIdx]?.label}
+                      {COUNTRIES[screen.cIdx]?.flag} {COUNTRIES[screen.cIdx]?.faName} ·{' '}
+                      {COUNTRIES[screen.cIdx]?.enName}
                     </span>
                   </div>
                   <div>
@@ -748,6 +1063,12 @@ export const TelegramSimulator: React.FC = () => {
                   </div>
                   <div dir="ltr" className="text-left font-mono text-[11px] text-slate-400">
                     {WG_DNS_OPTIONS[screen.dIdx]?.value}
+                  </div>
+                  <div>
+                    📡 IPv6:{' '}
+                    <span className="font-semibold text-white">
+                      {screen.v6 === 1 ? '🟢 فعال' : '🔴 غیرفعال (بدون DNS نسل ۶)'}
+                    </span>
                   </div>
                 </div>
               )}
@@ -764,17 +1085,14 @@ export const TelegramSimulator: React.FC = () => {
                     </code>
                   </div>
                   <div>
-                    🌍 کشور:{' '}
+                    📡 IPv6:{' '}
                     <span className="font-semibold text-white">
-                      {WG_COUNTRIES[screen.cIdx]?.label}
+                      {screen.v6 === 1 ? '🟢 روشن' : '🔴 خاموش (بدون DNS نسل ۶)'}
                     </span>
                   </div>
-                  <div>
-                    🔗 Endpoint:{' '}
-                    <code className="font-mono text-slate-200">{screen.result.endpoint}</code>
-                  </div>
                   <div className="text-slate-300 tabular-nums">
-                    ⚙️ MTU: <code className="font-mono">{screen.result.mtu}</code> · Port:{' '}
+                    🔗 Endpoint: <code className="font-mono">{screen.result.endpoint}</code> · MTU:{' '}
+                    <code className="font-mono">{screen.result.mtu}</code> · Port:{' '}
                     <code className="font-mono">{screen.result.port}</code>
                   </div>
                 </div>
@@ -783,79 +1101,198 @@ export const TelegramSimulator: React.FC = () => {
               {screen.kind === 'dns_country' && (
                 <div className="space-y-1.5">
                   <div className="font-semibold text-white">
-                    🌐 تولید کد DNS اختصاصی
+                    🌐 تولید کد DNS — مرحله ۱ از ۲
                   </div>
                   <p className="text-xs text-slate-300">
-                    لطفاً کشور مورد نظر خود را از لیست زیر انتخاب کنید:
+                    🌍 لطفاً کشور مورد نظر خود را انتخاب کنید:
                   </p>
                 </div>
               )}
 
-              {screen.kind === 'dns_selected' && (
+              {screen.kind === 'dns_provider' && (
+                <div className="space-y-1.5 text-xs">
+                  <div className="text-sm font-semibold text-white">
+                    🌐 تولید کد DNS — مرحله ۲ از ۲
+                  </div>
+                  <div className="text-slate-300">
+                    🌍 کشور:{' '}
+                    <span className="font-semibold text-white">
+                      {COUNTRIES[screen.cIdx]?.flag} {COUNTRIES[screen.cIdx]?.faName} ·{' '}
+                      {COUNTRIES[screen.cIdx]?.enName}
+                    </span>
+                  </div>
+                  <div className="text-slate-300">
+                    📡 وضعیت IPv6:{' '}
+                    <span className="font-semibold text-white">
+                      {screen.v6 === 1 ? '🟢 روشن (IPv4 + IPv6)' : '🔴 خاموش (فقط IPv4)'}
+                    </span>
+                  </div>
+                  <p className="text-slate-300 pt-1">
+                    🧭 سرویس DNS پرایمری را انتخاب کنید (فقط گزینه‌های بدون Pro):
+                  </p>
+                </div>
+              )}
+
+              {screen.kind === 'dns_confirm' && (
                 <div className="space-y-2 text-xs">
                   <div className="text-sm font-semibold text-white">
-                    🌐 تولید کد DNS اختصاصی
+                    🌐 تأیید و ساخت کد DNS
                   </div>
-                  <div className="text-slate-300">🏳️ کشور انتخاب شده:</div>
-                  <div className="font-semibold text-white text-sm">
-                    {DNS_COUNTRIES[screen.cIdx]?.label}
+                  <div>
+                    🌍 کشور:{' '}
+                    <span className="font-semibold text-white">
+                      {COUNTRIES[screen.cIdx]?.flag} {COUNTRIES[screen.cIdx]?.faName} ·{' '}
+                      {COUNTRIES[screen.cIdx]?.enName}
+                    </span>
                   </div>
-                  <p className="text-slate-300">
-                    برای تولید آدرس‌های IPv4 و IPv6 روی دکمه «ساخت DNS» بزنید:
-                  </p>
+                  <div>
+                    🧭 DNS پرایمری:{' '}
+                    <span className="font-semibold text-white">
+                      {FREE_DNS_OPTIONS[screen.dIdx]?.label}
+                    </span>{' '}
+                    (<code className="font-mono">{FREE_DNS_OPTIONS[screen.dIdx]?.value}</code>)
+                  </div>
+                  <div>
+                    📡 وضعیت IPv6:{' '}
+                    <span className="font-semibold text-white">
+                      {screen.v6 === 1 ? '🟢 روشن (IPv4 + IPv6)' : '🔴 خاموش (فقط IPv4)'}
+                    </span>
+                  </div>
                 </div>
               )}
 
               {screen.kind === 'dns_done' && (
-                <div className="space-y-2.5 text-xs">
-                  <div className="text-sm font-semibold text-white">
-                    🌐 کدهای DNS تولید شده
+                <div dir="ltr" className="space-y-2.5 text-xs text-left text-white">
+                  <div className="font-bold text-sm tracking-wide">
+                    PICKO PING SERVICE ࿐࿐
                   </div>
                   <div>
-                    🏳️ <span className="text-slate-400">کشور:</span>{' '}
-                    <span className="font-semibold text-white">
-                      {screen.result.countryLabel}
-                    </span>
+                    Server Country 『{screen.result.country.flag}{' '}
+                    <span className="italic">{screen.result.country.enName}</span>』
                   </div>
-                  <div className="border-t border-slate-700 pt-2 space-y-2">
-                    {[
-                      { id: 'v4', title: 'IPv4 Tunnel Address', val: screen.result.ipv4 },
-                      { id: 'v6a', title: 'IPv6 Segment Alpha', val: screen.result.ipv6Alpha },
-                      { id: 'v6b', title: 'IPv6 Segment Beta', val: screen.result.ipv6Beta },
-                    ].map((row) => (
-                      <div key={row.id} className="space-y-1">
-                        <div className="text-[11px] text-slate-400">🔹 {row.title}</div>
-                        <button
-                          type="button"
-                          onClick={() => copyCode(row.id, row.val)}
-                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-950 hover:bg-slate-900 border border-slate-700 text-left font-mono text-sky-300 transition-colors"
-                          dir="ltr"
-                        >
-                          <span className="truncate">{row.val}</span>
-                          <span className="text-[10px] text-slate-400 shrink-0 flex items-center gap-1">
-                            {copiedKey === row.id ? (
-                              <>
-                                <Check className="w-3 h-3 text-emerald-400" />
-                                <span className="text-emerald-400">کپی شد</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy className="w-3 h-3" />
-                                <span>کپی</span>
-                              </>
-                            )}
-                          </span>
-                        </button>
+                  <div className="font-bold italic">Dns Code</div>
+                  <div>
+                    Ping range <span className="italic">2 0ᵐˢ &amp; 8 0ᵐˢ</span>
+                  </div>
+
+                  {/* Tap-to-copy DNS blocks matching Screenshot 2 */}
+                  <div className="space-y-2 pt-1">
+                    <div className="space-y-1">
+                      <div className="text-xs">𝐼𝒫𝓋-⁴ dns</div>
+                      <button
+                        type="button"
+                        onClick={() => copyCode('p4', screen.result.primaryDnsIp)}
+                        className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-950/60 hover:bg-slate-950/80 border border-white/20 font-mono text-sky-200 transition-colors"
+                      >
+                        <span>{screen.result.primaryDnsIp}</span>
+                        <span className="text-[10px] text-slate-300">
+                          {copiedKey === 'p4' ? 'Copied ✓' : 'Primary'}
+                        </span>
+                      </button>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="text-xs">𝐼𝒫𝓋-⁴ dns</div>
+                      <button
+                        type="button"
+                        onClick={() => copyCode('g4', screen.result.generatedIpv4)}
+                        className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-950/60 hover:bg-slate-950/80 border border-white/20 font-mono text-sky-200 transition-colors"
+                      >
+                        <span>{screen.result.generatedIpv4}</span>
+                        <span className="text-[10px] text-slate-300">
+                          {copiedKey === 'g4' ? 'Copied ✓' : 'Tap to copy'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {screen.result.ipv6Enabled && screen.result.ipv6Alpha && screen.result.ipv6Beta && (
+                      <>
+                        <div className="space-y-1">
+                          <div className="text-xs">𝐼𝒫𝓋-⁶ dns</div>
+                          <button
+                            type="button"
+                            onClick={() => copyCode('v6a', screen.result.ipv6Alpha!)}
+                            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-950/60 hover:bg-slate-950/80 border border-white/20 font-mono text-sky-200 transition-colors"
+                          >
+                            <span className="truncate">{screen.result.ipv6Alpha}</span>
+                            <span className="text-[10px] text-slate-300 shrink-0">
+                              {copiedKey === 'v6a' ? 'Copied ✓' : 'Tap to copy'}
+                            </span>
+                          </button>
+                        </div>
+                        <div className="space-y-1">
+                          <div className="text-xs">𝐼𝒫𝓋-⁶ dns</div>
+                          <button
+                            type="button"
+                            onClick={() => copyCode('v6b', screen.result.ipv6Beta!)}
+                            className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-950/60 hover:bg-slate-950/80 border border-white/20 font-mono text-sky-200 transition-colors"
+                          >
+                            <span className="truncate">{screen.result.ipv6Beta}</span>
+                            <span className="text-[10px] text-slate-300 shrink-0">
+                              {copiedKey === 'v6b' ? 'Copied ✓' : 'Tap to copy'}
+                            </span>
+                          </button>
+                        </div>
+                      </>
+                    )}
+
+                    <div className="font-bold italic">(Tap to copy)</div>
+                  </div>
+
+                  {/* Expandable Hashtags Quote */}
+                  <button
+                    type="button"
+                    onClick={() => setQuoteExpanded((v) => !v)}
+                    className="w-full text-left rounded-lg bg-white/15 border-l-2 border-white/70 px-3 py-2 space-y-0.5 text-[11px]"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="underline">#DNS</span>
+                      {quoteExpanded ? (
+                        <ChevronUp className="w-3.5 h-3.5 opacity-80" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5 opacity-80" />
+                      )}
+                    </div>
+                    {quoteExpanded && (
+                      <div className="space-y-0.5 underline">
+                        <div>{screen.result.ipv6Enabled ? '#IPV4_IPV6' : '#IPV4'}</div>
+                        <div>{screen.result.ipv6Enabled ? '#Free' : '#free'}</div>
                       </div>
-                    ))}
+                    )}
+                  </button>
+
+                  <div className="text-[11px] font-medium">
+                    <a
+                      href="https://t.me/PickoGaming"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline"
+                    >
+                      CHANEL
+                    </a>{' '}
+                    |{' '}
+                    <a
+                      href="https://t.me/picko_gp"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline"
+                    >
+                      GROUP
+                    </a>{' '}
+                    |{' '}
+                    <a
+                      href="https://t.me/addlist/hUtH6Ed5TFpjOGE0"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="underline"
+                    >
+                      FOLDER
+                    </a>
                   </div>
-                  <p className="text-[11px] text-slate-400">
-                    👆 برای کپی جداگانه هر کد، در تلگرام روی آن ضربه بزنید.
-                  </p>
                 </div>
               )}
 
-              <div className="mt-2 pt-1 flex items-center justify-end text-[10px] text-slate-500">
+              <div className="mt-2 pt-1 flex items-center justify-end text-[10px] text-white/60">
                 <span>edited · msg_id: 104</span>
               </div>
             </div>
@@ -875,7 +1312,7 @@ export const TelegramSimulator: React.FC = () => {
             onChange={(e) => setTextInput(e.target.value)}
             placeholder={
               screen.kind === 'wg_name'
-                ? 'نام کانفیگ (مثلاً MyNode01 — زیر ۱۶ حرف، بدون فاصله)...'
+                ? 'نام کانفیگ (مثلاً QA2720 — زیر ۱۶ حرف، بدون فاصله)...'
                 : 'پیام یا /start را بنویسید...'
             }
             className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
@@ -917,17 +1354,16 @@ export const TelegramSimulator: React.FC = () => {
               </code>
             </div>
             <div className="flex items-center justify-between py-2 border-b border-slate-100">
-              <span className="text-slate-500">حالت کش موقت (RAM / Cache)</span>
-              <code
-                dir="ltr"
-                className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-mono"
-              >
-                {screen.kind === 'wg_name' ? 'await_wg_name' : 'idle'}
-              </code>
+              <span className="text-slate-500">دی‌ان‌اس‌های بخش DNS (بدون Pro)</span>
+              <span className="font-medium text-slate-900 tabular-nums">
+                {FREE_DNS_OPTIONS.length} سرویس فعال
+              </span>
             </div>
             <div className="flex items-center justify-between py-2">
-              <span className="text-slate-500">نیاز به دیتابیس کاربران</span>
-              <span className="font-medium text-slate-900">ندارد (صفر رکورد)</span>
+              <span className="text-slate-500">رنگ‌بندی دکمه‌ها در تلگرام</span>
+              <span className="font-medium text-slate-900 font-mono" dir="ltr">
+                primary · success · danger
+              </span>
             </div>
           </div>
 
@@ -956,23 +1392,14 @@ export const TelegramSimulator: React.FC = () => {
 
         <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-2.5">
           <h3 className="text-sm font-semibold text-slate-900">
-            چطور بدون دیتابیس همه چیز در یک پیام انجام می‌شود؟
+            تغییرات اعمال‌شده در ساختار وایرگارد و DNS
           </h3>
-          <p className="text-xs text-slate-600 leading-6">
-            نام کانفیگ، شماره صفحه و ایندکس کشور و دی‌ان‌اس همگی در رشته{' '}
-            <code className="font-mono text-slate-800 bg-slate-100 px-1 rounded">
-              callback_data
-            </code>{' '}
-            دکمه‌های شیشه‌ای کدگذاری می‌شوند و ورکر در هر مرحله به جای ارسال پیام جدید، از{' '}
-            <code className="font-mono text-slate-800 bg-slate-100 px-1 rounded">
-              editMessageText
-            </code>{' '}
-            استفاده می‌کند. هنگام تایپ نام کانفیگ نیز پیام کاربر با{' '}
-            <code className="font-mono text-slate-800 bg-slate-100 px-1 rounded">
-              deleteMessage
-            </code>{' '}
-            حذف شده و همان پیام ربات ویرایش می‌شود.
-          </p>
+          <ul className="text-xs text-slate-600 space-y-1.5 leading-6">
+            <li>• دکمه‌های رنگی رسمی تلگرام (<code className="font-mono text-slate-800">style: primary / success / danger</code>) و فونت منظم برای لیست کشورها و DNS</li>
+            <li>• فیلتر خودکار سرویس‌های بدون Pro برای بخش DNS و قرارگیری سرویس انتخابی در جایگاه اول (Primary)</li>
+            <li>• کلید روشن/خاموش IPv6 در هر دو بخش وایرگارد (حذف DNS نسل ۶ هنگام خاموشی) و DNS (نمایش فقط IPv4 با تگ <code className="font-mono text-slate-800">#IPV4</code>)</li>
+            <li>• کپشن کامل با نقل‌قول بازشونده، کد مونو قابل کپی و هایپرلینک‌های کانال، گروه و فولدر</li>
+          </ul>
         </div>
       </div>
     </div>

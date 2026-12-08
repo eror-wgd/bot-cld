@@ -5,7 +5,7 @@ import { TelegramSimulator } from './components/TelegramSimulator';
 import { WorkerCodePanel } from './components/WorkerCodePanel';
 import { DatasetExplorer } from './components/DatasetExplorer';
 import { DeployGuide } from './components/DeployGuide';
-import { DNS_COUNTRIES, WG_DNS_OPTIONS } from './lib/botData';
+import { COUNTRIES, FREE_DNS_OPTIONS, WG_DNS_OPTIONS } from './lib/botData';
 
 type SectionTab = 'simulator' | 'code' | 'datasets' | 'deploy';
 
@@ -108,13 +108,13 @@ export default function App() {
               ربات تلگرام تولید کانفیگ WireGuard و DNS برای کلادفلر ورکر
             </h1>
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 tabular-nums">
-              <span>{DNS_COUNTRIES.length} کشور</span>
+              <span>{COUNTRIES.length} کشور</span>
               <span aria-hidden="true">·</span>
-              <span>{WG_DNS_OPTIONS.length} سرور DNS</span>
+              <span>{WG_DNS_OPTIONS.length} دی‌ان‌اس وایرگارد</span>
               <span aria-hidden="true">·</span>
-              <span>ساخت و ارسال فایل .conf</span>
+              <span>{FREE_DNS_OPTIONS.length} دی‌ان‌اس بدون Pro</span>
               <span aria-hidden="true">·</span>
-              <span>تمامی مراحل در یک پیام بدون دیتابیس</span>
+              <span>دکمه‌های رنگی تلگرام و کپشن اختصاصی</span>
             </div>
           </div>
 

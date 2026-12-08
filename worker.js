@@ -1,212 +1,156 @@
 /**
  * Cloudflare Worker — Telegram Bot for WireGuard & DNS Generation
  * Stateless single-message UI · Zero user storage · Auto-configured Webhook
+ * Colored Telegram buttons (style: primary | success | danger) & formatted captions
  */
 
-const WG_COUNTRIES = [
-  { value: '5.160|2a00:94c1:abcd', label: '🇮🇷 ایران [Iran] 『🅿🆁🅾』' },
-  { value: '80.128|2001:608:1a2b', label: '🇩🇪 آلمان [Germany] 『🅿🆁🅾』' },
-  { value: '3.45|2600:1405:7b9c', label: '🇺🇸 آمریکا [United States] 『🅿🆁🅾』' },
-  { value: '145.12|2a03:4001:5d6e', label: '🇳🇱 هلند [Netherlands] 『🅿🆁🅾』' },
-  { value: '39.50|2400:f001:1234', label: '🇵🇰 پاکستان [Pakistan] 『🅿🆁🅾』' },
-  { value: '94.200|2a02:fd41:beef', label: '🇦🇪 امارات [UAE] 『🅿🆁🅾』' },
-  { value: '37.224|2a05:3201:cafe', label: '🇸🇦 عربستان [Saudi Arabia] 『🅿🆁🅾』' },
-  { value: '37.236|2a02:fc01:1b2c', label: '🇮🇶 عراق [Iraq] 『🅿🆁🅾』' },
-  { value: '37.240|2a02:aa20:abcd', label: '🇧🇭 بحرین [Bahrain] 『🅿🆁🅾』' },
-  { value: '82.178|2a02:bb30:1234', label: '🇴🇲 عمان [Oman] 『🅿🆁🅾』' },
-  { value: '41.32|2a02:ee20:5566', label: '🇪🇬 مصر [Egypt] 『🅿🆁🅾』' },
-  { value: '78.100|2a02:cc30:7788', label: '🇶🇦 قطر [Qatar] 『🅿🆁🅾』' },
-  { value: '78.160|2a02:ff01:3344', label: '🇹🇷 ترکیه [Turkey] 『🅿🆁🅾』' },
-  { value: '151.38|2a02:d481:7788', label: '🇮🇹 ایتالیا [Italy] 『🅿🆁🅾』' },
-  { value: '24.48|2607:f8b1:99aa', label: '🇨🇦 کانادا [Canada] 『🅿🆁🅾』' },
-  { value: '84.208|2a03:b001:55cc', label: '🇳🇴 نروژ [Norway] 『🅿🆁🅾』' },
-  { value: '85.224|2a00:c801:77dd', label: '🇸🇪 سوئد [Sweden] 『🅿🆁🅾』' },
-  { value: '3.0|2001:4', label: '🇺🇸 آمریکا [United States]' },
-  { value: '5.56|2001:df0', label: '🇩🇪 آلمان [Germany]' },
-  { value: '5.48|2a01:e0a', label: '🇫🇷 فرانسه [France]' },
-  { value: '1.33|2404:7a80', label: '🇯🇵 ژاپن [Japan]' },
-  { value: '1.224|2406:3000', label: '🇰🇷 کرهجنوبی [South Korea]' },
-  { value: '51.140|2a00:23c7', label: '🇬🇧 بریتانیا [United Kingdom]' },
-  { value: '24.114|2607:fea8', label: '🇨🇦 کانادا [Canada]' },
-  { value: '1.120|2400:7a80', label: '🇦🇺 استرالیا [Australia]' },
-  { value: '49.32|2405:201', label: '🇮🇳 هند [India]' },
-  { value: '45.224|2804:14d0', label: '🇧🇷 برزیل [Brazil]' },
-  { value: '5.160|2a06:5880', label: '🇮🇷 ایران [Iran]' },
-  { value: '102.135|2403:abcd', label: '🇳🇬 نیجریه [Nigeria]' },
-  { value: '186.0|2800:800', label: '🇲🇽 مکزیک [Mexico]' },
-  { value: '2.16|2a02:a00', label: '🇮🇹 ایتالیا [Italy]' },
-  { value: '37.112|2a02:2f0', label: '🇪🇸 اسپانیا [Spain]' },
-  { value: '88.228|2a02:ff0', label: '🇹🇷 ترکیه [Turkey]' },
-  { value: '41.41|2c0f:fc00', label: '🇪🇬 مصر [Egypt]' },
-  { value: '103.4|2400:adc0', label: '🇵🇰 پاکستان [Pakistan]' },
-  { value: '89.64|2a02:2788', label: '🇵🇱 لهستان [Poland]' },
-  { value: '82.76|2a02:2f8', label: '🇷🇴 رومانی [Romania]' },
-  { value: '91.192|2a00:1e8', label: '🇺🇦 اوکراین [Ukraine]' },
-  { value: '105.0|2c0f:fe00', label: '🇿🇦 آفریقای جنوبی [South Africa]' },
-  { value: '112.198|2406:300', label: '🇵🇭 فیلیپین [Philippines]' },
-  { value: '119.42|2405:4800', label: '🇹🇭 تایلند [Thailand]' },
-  { value: '171.224|2402:800', label: '🇻🇳 ویتنام [Vietnam]' },
-  { value: '36.66|2401:2c00', label: '🇮🇩 اندونزی [Indonesia]' },
-  { value: '175.136|2401:3c00', label: '🇲🇾 مالزی [Malaysia]' },
-  { value: '91.144|2a03:5c0', label: '🇷🇺 روسیه [Russia]' },
-  { value: '5.112|2a03:4400', label: '🇨🇭 سوئیس [Switzerland]' },
-  { value: '213.75|2a00:1ca0', label: '🇳🇱 هلند [Netherlands]' },
-  { value: '79.136|2a02:168', label: '🇸🇪 سوئد [Sweden]' },
-  { value: '84.208|2a00:801', label: '🇳🇴 نروژ [Norway]' },
-  { value: '84.248|2a02:2808', label: '🇫🇮 فنلاند [Finland]' },
-  { value: '62.197|2a02:168', label: '🇨🇿 چک [Czech Republic]' },
-  { value: '92.249|2a02:120', label: '🇭🇺 مجارستان [Hungary]' },
-  { value: '95.34|2a02:586', label: '🇬🇷 یونان [Greece]' },
-  { value: '91.199|2a02:ed0', label: '🇮🇱 اسرائیل [Israel]' },
-  { value: '37.151|2a03:6f0', label: '🇰🇼 کویت [Kuwait]' },
-  { value: '185.1|2a02:30', label: '🇶🇦 قطر [Qatar]' },
-  { value: '94.200|2a02:5e0', label: '🇸🇦 عربستان [Saudi Arabia]' },
-  { value: '185.32|2a03:2880', label: '🇦🇪 امارات [UAE]' },
-  { value: '27.116|2400:7c00', label: '🇸🇬 سنگاپور [Singapore]' },
-  { value: '188.44|2a0c:980', label: '🇱🇧 لبنان [Lebanon]' },
-  { value: '31.9|2a02:ccc', label: '🇮🇶 عراق [Iraq]' },
-  { value: '176.192|2a0a:400', label: '🇸🇾 سوریه [Syria]' },
-  { value: '212.5|2a02:404', label: '🇦🇷 آرژانتین [Argentina]' },
-  { value: '190.83|2801:1f0', label: '🇨🇴 کلمبیا [Colombia]' },
-  { value: '179.60|2801:14', label: '🇨🇱 شیلی [Chile]' },
-  { value: '95.58|2a09:880', label: '🇰🇿 قزاقستان [Kazakhstan]' },
+const RAW_COUNTRIES = [
+  ['5.160|2a00:94c1:abcd', '🇮🇷', 'ایران', 'Iran', true],
+  ['80.128|2001:608:1a2b', '🇩🇪', 'آلمان', 'Germany', true],
+  ['3.45|2600:1405:7b9c', '🇺🇸', 'آمریکا', 'United States', true],
+  ['145.12|2a03:4001:5d6e', '🇳🇱', 'هلند', 'Netherlands', true],
+  ['39.50|2400:f001:1234', '🇵🇰', 'پاکستان', 'Pakistan', true],
+  ['94.200|2a02:fd41:beef', '🇦🇪', 'امارات', 'UAE', true],
+  ['37.224|2a05:3201:cafe', '🇸🇦', 'عربستان', 'Saudi Arabia', true],
+  ['37.236|2a02:fc01:1b2c', '🇮🇶', 'عراق', 'Iraq', true],
+  ['37.240|2a02:aa20:abcd', '🇧🇭', 'بحرین', 'Bahrain', true],
+  ['82.178|2a02:bb30:1234', '🇴🇲', 'عمان', 'Oman', true],
+  ['41.32|2a02:ee20:5566', '🇪🇬', 'مصر', 'Egypt', true],
+  ['78.100|2a02:cc30:7788', '🇶🇦', 'قطر', 'Qatar', true],
+  ['78.160|2a02:ff01:3344', '🇹🇷', 'ترکیه', 'Turkey', true],
+  ['151.38|2a02:d481:7788', '🇮🇹', 'ایتالیا', 'Italy', true],
+  ['24.48|2607:f8b1:99aa', '🇨🇦', 'کانادا', 'Canada', true],
+  ['84.208|2a03:b001:55cc', '🇳🇴', 'نروژ', 'Norway', true],
+  ['85.224|2a00:c801:77dd', '🇸🇪', 'سوئد', 'Sweden', true],
+  ['3.0|2001:4', '🇺🇸', 'آمریکا', 'United States', false],
+  ['5.56|2001:df0', '🇩🇪', 'آلمان', 'Germany', false],
+  ['5.48|2a01:e0a', '🇫🇷', 'فرانسه', 'France', false],
+  ['1.33|2404:7a80', '🇯🇵', 'ژاپن', 'Japan', false],
+  ['1.224|2406:3000', '🇰🇷', 'کره جنوبی', 'South Korea', false],
+  ['51.140|2a00:23c7', '🇬🇧', 'بریتانیا', 'United Kingdom', false],
+  ['24.114|2607:fea8', '🇨🇦', 'کانادا', 'Canada', false],
+  ['1.120|2400:7a80', '🇦🇺', 'استرالیا', 'Australia', false],
+  ['49.32|2405:201', '🇮🇳', 'هند', 'India', false],
+  ['45.224|2804:14d0', '🇧🇷', 'برزیل', 'Brazil', false],
+  ['5.160|2a06:5880', '🇮🇷', 'ایران', 'Iran', false],
+  ['102.135|2403:abcd', '🇳🇬', 'نیجریه', 'Nigeria', false],
+  ['186.0|2800:800', '🇲🇽', 'مکزیک', 'Mexico', false],
+  ['2.16|2a02:a00', '🇮🇹', 'ایتالیا', 'Italy', false],
+  ['37.112|2a02:2f0', '🇪🇸', 'اسپانیا', 'Spain', false],
+  ['88.228|2a02:ff0', '🇹🇷', 'ترکیه', 'Turkey', false],
+  ['41.41|2c0f:fc00', '🇪🇬', 'مصر', 'Egypt', false],
+  ['103.4|2400:adc0', '🇵🇰', 'پاکستان', 'Pakistan', false],
+  ['89.64|2a02:2788', '🇵🇱', 'لهستان', 'Poland', false],
+  ['82.76|2a02:2f8', '🇷🇴', 'رومانی', 'Romania', false],
+  ['91.192|2a00:1e8', '🇺🇦', 'اوکراین', 'Ukraine', false],
+  ['105.0|2c0f:fe00', '🇿🇦', 'آفریقای جنوبی', 'South Africa', false],
+  ['112.198|2406:300', '🇵🇭', 'فیلیپین', 'Philippines', false],
+  ['119.42|2405:4800', '🇹🇭', 'تایلند', 'Thailand', false],
+  ['171.224|2402:800', '🇻🇳', 'ویتنام', 'Vietnam', false],
+  ['36.66|2401:2c00', '🇮🇩', 'اندونزی', 'Indonesia', false],
+  ['175.136|2401:3c00', '🇲🇾', 'مالزی', 'Malaysia', false],
+  ['91.144|2a03:5c0', '🇷🇺', 'روسیه', 'Russia', false],
+  ['5.112|2a03:4400', '🇨🇭', 'سوئیس', 'Switzerland', false],
+  ['213.75|2a00:1ca0', '🇳🇱', 'هلند', 'Netherlands', false],
+  ['79.136|2a02:168', '🇸🇪', 'سوئد', 'Sweden', false],
+  ['84.208|2a00:801', '🇳🇴', 'نروژ', 'Norway', false],
+  ['84.248|2a02:2808', '🇫🇮', 'فنلاند', 'Finland', false],
+  ['62.197|2a02:168', '🇨🇿', 'چک', 'Czech Republic', false],
+  ['92.249|2a02:120', '🇭🇺', 'مجارستان', 'Hungary', false],
+  ['95.34|2a02:586', '🇬🇷', 'یونان', 'Greece', false],
+  ['91.199|2a02:ed0', '🇮🇱', 'اسرائیل', 'Israel', false],
+  ['37.151|2a03:6f0', '🇰🇼', 'کویت', 'Kuwait', false],
+  ['185.1|2a02:30', '🇶🇦', 'قطر', 'Qatar', false],
+  ['94.200|2a02:5e0', '🇸🇦', 'عربستان', 'Saudi Arabia', false],
+  ['185.32|2a03:2880', '🇦🇪', 'امارات', 'UAE', false],
+  ['27.116|2400:7c00', '🇸🇬', 'سنگاپور', 'Singapore', false],
+  ['188.44|2a0c:980', '🇱🇧', 'لبنان', 'Lebanon', false],
+  ['31.9|2a02:ccc', '🇮🇶', 'عراق', 'Iraq', false],
+  ['176.192|2a0a:400', '🇸🇾', 'سوریه', 'Syria', false],
+  ['212.5|2a02:404', '🇦🇷', 'آرژانتین', 'Argentina', false],
+  ['190.83|2801:1f0', '🇨🇴', 'کلمبیا', 'Colombia', false],
+  ['179.60|2801:14', '🇨🇱', 'شیلی', 'Chile', false],
+  ['95.58|2a09:880', '🇰🇿', 'قزاقستان', 'Kazakhstan', false],
 ];
 
-const DNS_COUNTRIES = [
-  { value: '5.160|2a00:94c1:abcd', label: '🇮🇷 ایران [Iran] 『🅿🆁🅾』' },
-  { value: '80.128|2001:608:1a2b', label: '🇩🇪 آلمان [Germany] 『🅿🆁🅾』' },
-  { value: '3.45|2600:1405:7b9c', label: '🇺🇸 آمریکا [United States] 『🅿🆁🅾』' },
-  { value: '145.12|2a03:4001:5d6e', label: '🇳🇱 هلند [Netherlands] 『🅿🆁🅾』' },
-  { value: '39.50|2400:f001:1234', label: '🇵🇰 پاکستان [Pakistan] 『🅿🆁🅾』' },
-  { value: '94.200|2a02:fd41:beef', label: '🇦🇪 امارات [UAE] 『🅿🆁🅾』' },
-  { value: '37.224|2a05:3201:cafe', label: '🇸🇦 عربستان [Saudi Arabia] 『🅿🆁🅾』' },
-  { value: '37.236|2a02:fc01:1b2c', label: '🇮🇶 عراق [Iraq] 『🅿🆁🅾』' },
-  { value: '37.240|2a02:aa20:abcd', label: '🇧🇭 بحرین [Bahrain] 『🅿🆁🅾』' },
-  { value: '82.178|2a02:bb30:1234', label: '🇴🇲 عمان [Oman] 『🅿🆁🅾』' },
-  { value: '41.32|2a02:ee20:5566', label: '🇪🇬 مصر [Egypt] 『🅿🆁🅾』' },
-  { value: '78.100|2a02:cc30:7788', label: '🇶🇦 قطر [Qatar] 『🅿🆁🅾』' },
-  { value: '78.160|2a02:ff01:3344', label: '🇹🇷 ترکیه [Turkey] 『🅿🆁🅾』' },
-  { value: '151.38|2a02:d481:7788', label: '🇮🇹 ایتالیا [Italy] 『🅿🆁🅾』' },
-  { value: '24.48|2607:f8b1:99aa', label: '🇨🇦 کانادا [Canada] 『🅿🆁🅾』' },
-  { value: '84.208|2a03:b001:55cc', label: '🇳🇴 نروژ [Norway]' },
-  { value: '85.224|2a00:c801:77dd', label: '🇸🇪 سوئد [Sweden] 『🅿🆁🅾』' },
-  { value: '3.0|2001:4', label: '🇺🇸 آمریکا (رایگان) [United States (Free)]' },
-  { value: '5.56|2001:df0', label: '🇩🇪 آلمان (رایگان) [Germany (Free)]' },
-  { value: '5.48|2a01:e0a', label: '🇫🇷 فرانسه [France]' },
-  { value: '1.33|2404:7a80', label: '🇯🇵 ژاپن [Japan]' },
-  { value: '1.224|2406:3000', label: '🇰🇷 کره جنوبی [South Korea]' },
-  { value: '51.140|2a00:23c7', label: '🇬🇧 بریتانیا [United Kingdom]' },
-  { value: '24.114|2607:fea8', label: '🇨🇦 کانادا (رایگان) [Canada (Free)]' },
-  { value: '1.120|2400:7a80', label: '🇦🇺 استرالیا [Australia]' },
-  { value: '49.32|2405:201', label: '🇮🇳 هند [India]' },
-  { value: '45.224|2804:14d0', label: '🇧🇷 برزیل [Brazil]' },
-  { value: '5.160|2a06:5880', label: '🇮🇷 ایران (رایگان) [Iran (Free)]' },
-  { value: '102.135|2403:abcd', label: '🇳🇬 نیجریه [Nigeria]' },
-  { value: '186.0|2800:800', label: '🇲🇽 مکزیک [Mexico]' },
-  { value: '2.16|2a02:a00', label: '🇮🇹 ایتالیا (رایگان) [Italy (Free)]' },
-  { value: '37.112|2a02:2f0', label: '🇪🇸 اسپانیا [Spain]' },
-  { value: '88.228|2a02:ff0', label: '🇹🇷 ترکیه (رایگان) [Turkey (Free)]' },
-  { value: '41.41|2c0f:fc00', label: '🇪🇬 مصر (رایگان) [Egypt (Free)]' },
-  { value: '103.4|2400:adc0', label: '🇵🇰 پاکستان (رایگان) [Pakistan (Free)]' },
-  { value: '89.64|2a02:2788', label: '🇵🇱 لهستان [Poland]' },
-  { value: '82.76|2a02:2f8', label: '🇷🇴 رومانی [Romania]' },
-  { value: '91.192|2a00:1e8', label: '🇺🇦 اوکراین [Ukraine]' },
-  { value: '105.0|2c0f:fe00', label: '🇿🇦 آفریقای جنوبی [South Africa]' },
-  { value: '112.198|2406:300', label: '🇵🇭 فیلیپین [Philippines]' },
-  { value: '119.42|2405:4800', label: '🇹🇭 تایلند [Thailand]' },
-  { value: '171.224|2402:800', label: '🇻🇳 ویتنام [Vietnam]' },
-  { value: '36.66|2401:2c00', label: '🇮🇩 اندونزی [Indonesia]' },
-  { value: '175.136|2401:3c00', label: '🇲🇾 مالزی [Malaysia]' },
-  { value: '91.144|2a03:5c0', label: '🇷🇺 روسیه [Russia]' },
-  { value: '5.112|2a03:4400', label: '🇨🇭 سوئیس [Switzerland]' },
-  { value: '213.75|2a00:1ca0', label: '🇳🇱 هلند (رایگان) [Netherlands (Free)]' },
-  { value: '79.136|2a02:168', label: '🇸🇪 سوئد (رایگان) [Sweden (Free)]' },
-  { value: '84.208|2a00:801', label: '🇳🇴 نروژ (رایگان) [Norway (Free)]' },
-  { value: '84.248|2a02:2808', label: '🇫🇮 فنلاند [Finland]' },
-  { value: '62.197|2a02:168', label: '🇨🇿 جمهوری چک [Czech Republic]' },
-  { value: '92.249|2a02:120', label: '🇭🇺 مجارستان [Hungary]' },
-  { value: '95.34|2a02:586', label: '🇬🇷 یونان [Greece]' },
-  { value: '91.199|2a02:ed0', label: '🇮🇱 اسرائیل [Israel]' },
-  { value: '37.151|2a03:6f0', label: '🇰🇼 کویت [Kuwait]' },
-  { value: '185.1|2a02:30', label: '🇶🇦 قطر (رایگان) [Qatar (Free)]' },
-  { value: '94.200|2a02:5e0', label: '🇸🇦 عربستان (رایگان) [Saudi Arabia (Free)]' },
-  { value: '185.32|2a03:2880', label: '🇦🇪 امارات (رایگان) [UAE (Free)]' },
-  { value: '27.116|2400:7c00', label: '🇸🇬 سنگاپور [Singapore]' },
-  { value: '188.44|2a0c:980', label: '🇱🇧 لبنان [Lebanon]' },
-  { value: '31.9|2a02:ccc', label: '🇮🇶 عراق (رایگان) [Iraq (Free)]' },
-  { value: '176.192|2a0a:400', label: '🇸🇾 سوریه [Syria]' },
-  { value: '212.5|2a02:404', label: '🇦🇷 آرژانتین [Argentina]' },
-  { value: '190.83|2801:1f0', label: '🇨🇴 کلمبیا [Colombia]' },
-  { value: '179.60|2801:14', label: '🇨🇱 شیلی [Chile]' },
-  { value: '95.58|2a09:880', label: '🇰🇿 قزاقستان [Kazakhstan]' },
-];
+const COUNTRIES = RAW_COUNTRIES.map(([value, flag, faName, enName, isPro]) => ({
+  value,
+  flag,
+  faName,
+  enName,
+  isPro,
+  label: isPro ? `${flag} ${faName} · ${enName} ⭐` : `${flag} ${faName} · ${enName}`,
+}));
 
 const WG_DNS_OPTIONS = [
-  { value: '78.157.32.202', label: '𝑺𝒉𝒆𝒍𝒕𝒆𝒓 ᴘʀɪᴍᴀʀʏ' },
-  { value: '78.157.32.205', label: '𝑺𝒉𝒆𝒍𝒕𝒆𝒓 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '8.8.8.8, dns.google, google.com', label: '𝑮𝒐𝒐𝒈𝒍𝒆 ᵖʳᵒ ᴘʀɪᴍᴀʀʏ' },
-  { value: '8.8.4.4, dns.google, google.com', label: '𝑮𝒐𝒐𝒈𝒍𝒆 ᵖʳᵒ sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '1.1.1.1, cloudflare-dns.com, cloudflare.com', label: '𝑪𝒍𝒐𝒖𝒅𝒇𝒍𝒂𝒓𝒆 ᵖʳᵒ ᴘʀɪᴍᴀʀʏ' },
-  { value: '1.0.0.1, cloudflare-dns.com, cloudflare.com', label: '𝑪𝒍𝒐𝒖𝒅𝒇𝒍𝒂𝒓𝒆 ᵖʳᵒ sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '9.9.9.9, dns.quad9.net, quad9.net', label: '𝑸𝒖𝒂𝒅9 ᵖʳᵒ ᴘʀɪᴍᴀʀʏ' },
-  { value: '149.112.112.112, dns.quad9.net, quad9.net', label: '𝑸𝒖𝒂𝒅9 ᵖʳᵒ sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '208.67.222.222, doh.opendns.com, opendns.com', label: '𝑶𝒑𝒆𝒏 𝑫𝒏𝒔 ᵖʳᵒ ᴘʀɪᴍᴀʀʏ' },
-  { value: '208.67.220.220, doh.opendns.com, opendns.com', label: '𝑶𝒑𝒆𝒏 𝑫𝒏𝒔 ᵖʳᵒ sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '94.140.14.14, dns.adguard-dns.com, adguard.com', label: '𝑨𝒅 𝑮𝒖𝒂𝒓𝒅 ᵖʳᵒ ᴘʀɪᴍᴀʀʏ' },
-  { value: '94.140.15.15, dns.adguard-dns.com, adguard.com', label: '𝑨𝒅 𝑮𝒖𝒂𝒓𝒅 ᵖʳᵒ sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '78.157.42.100, electrotm.org', label: '𝑬𝒍𝒆𝒄𝒕𝒓𝒐 ᵖʳᵒ ᴘʀɪᴍᴀʀʏ' },
-  { value: '78.157.42.101, electrotm.org', label: '𝑬𝒍𝒆𝒄𝒕𝒓𝒐 ᵖʳᵒ sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '10.202.10.10, radar.local', label: '𝑹𝒂𝒅𝒂𝒓 ᵖʳᵒ ᴘʀɪᴍᴀʀʏ' },
-  { value: '10.202.10.11, radar.local', label: '𝑹𝒂𝒅𝒂𝒓 ᵖʳᵒ sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '114.114.114.114', label: '114𝑫𝒏𝒔 ᴘʀɪᴍᴀʀʏ' },
-  { value: '114.114.115.115', label: '114𝑫𝒏𝒔 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '223.5.5.5', label: '𝑨𝒍𝒊 𝑫𝒏𝒔 ᴘʀɪᴍᴀʀʏ' },
-  { value: '223.6.6.6', label: '𝑨𝒍𝒊 𝑫𝒏𝒔 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '101.226.4.6', label: '𝑫𝒏𝒔 𝑺𝒑𝒂𝒊 ᴘʀɪᴍᴀʀʏ' },
-  { value: '218.30.118.6', label: '𝑫𝒏𝒔 𝑺𝒑𝒂𝒊 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '119.29.29.29', label: '𝑫𝒏𝒔𝑷𝒐𝒅 𝒑𝒖𝒃𝒍𝒊𝒄𝑫𝒏𝒔+ ᴘʀɪᴍᴀʀʏ' },
-  { value: '119.28.28.28', label: '𝑫𝒏𝒔𝑷𝒐𝒅 𝒑𝒖𝒃𝒍𝒊𝒄𝑫𝒏𝒔+ sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '216.146.35.35', label: '𝑫𝒚𝒏 ᴘʀɪᴍᴀʀʏ' },
-  { value: '216.146.36.36', label: '𝑫𝒚𝒏 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '156.154.70.1', label: '𝑵𝒆𝒖𝒔𝒕𝒂𝒓 ᴘʀɪᴍᴀʀʏ' },
-  { value: '156.154.71.1', label: '𝑵𝒆𝒖𝒔𝒕𝒂𝒓 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '199.85.126.10', label: '𝑵𝒐𝒓𝒕𝒐𝒏 ᴘʀɪᴍᴀʀʏ' },
-  { value: '199.85.127.10', label: '𝑵𝒐𝒓𝒕𝒐𝒏 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '8.8.8.8', label: '𝑮𝒐𝒐𝒈𝒍𝒆 ᴘʀɪᴍᴀʀʏ' },
-  { value: '8.8.4.4', label: '𝑮𝒐𝒐𝒈𝒍𝒆 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '1.1.1.1', label: '𝑪𝒍𝒐𝒖𝒅𝒇𝒍𝒂𝒓𝒆 ᴘʀɪᴍᴀʀʏ' },
-  { value: '1.0.0.1', label: '𝑪𝒍𝒐𝒖𝒅𝒇𝒍𝒂𝒓𝒆 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '9.9.9.9', label: '𝑸𝒖𝒂𝒅9 ᴘʀɪᴍᴀʀʏ' },
-  { value: '149.112.112.112', label: '𝑸𝒖𝒂𝒅9 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '208.67.222.222', label: '𝑶𝒑𝒆𝒏 𝑫𝒏𝒔 ᴘʀɪᴍᴀʀʏ' },
-  { value: '208.67.220.220', label: '𝑶𝒑𝒆𝒏 𝑫𝒏𝒔 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '94.140.14.14', label: '𝑨𝒅 𝑮𝒖𝒂𝒓𝒅 ᴘʀɪᴍᴀʀʏ' },
-  { value: '94.140.15.15', label: '𝑨𝒅 𝑮𝒖𝒂𝒓𝒅 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '78.157.42.100', label: '𝑬𝒍𝒆𝒄𝒕𝒓𝒐 ᴘʀɪᴍᴀʀʏ' },
-  { value: '78.157.42.101', label: '𝑬𝒍𝒆𝒄𝒕𝒓𝒐 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '10.202.10.10', label: '𝑹𝒂𝒅𝒂𝒓 ᴘʀɪᴍᴀʀʏ' },
-  { value: '10.202.10.11', label: '𝑹𝒂𝒅𝒂𝒓 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '77.88.8.8', label: '𝒀𝒂𝒏𝒅𝒆𝒙 ᴘʀɪᴍᴀʀʏ' },
-  { value: '77.88.8.1', label: '𝒀𝒂𝒏𝒅𝒆𝒙 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '84.200.69.80', label: '𝑫𝒏𝒔 𝑾𝒂𝒕𝒄𝒉 ᴘʀɪᴍᴀʀʏ' },
-  { value: '84.200.70.40', label: '𝑫𝒏𝒔 𝑾𝒂𝒕𝒄𝒉 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '178.22.122.100', label: '𝑺𝒉𝒆𝒄𝒂𝒏 ᴘʀɪᴍᴀʀʏ' },
-  { value: '185.51.200.2', label: '𝑺𝒉𝒆𝒄𝒂𝒏 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '185.55.226.26', label: '𝑩𝒆𝒈𝒛𝒂𝒓 ᴘʀɪᴍᴀʀʏ' },
-  { value: '185.55.225.25', label: '𝑩𝒆𝒈𝒛𝒂𝒓 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '209.244.0.3', label: '𝑳𝒆𝒗𝒆𝒍3 ᴘʀɪᴍᴀʀʏ' },
-  { value: '209.244.0.4', label: '𝑳𝒆𝒗𝒆𝒍3 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '4.2.2.1', label: '𝑳𝒆𝒗𝒆𝒍3 ᴄʟᴀsɪᴄ『1』' },
-  { value: '4.2.2.2', label: '𝑳𝒆𝒗𝒆𝒍3 ᴄʟᴀsɪᴄ『2』' },
-  { value: '4.2.2.3', label: '𝑳𝒆𝒗𝒆𝒍3 ᴄʟᴀsɪᴄ『3』' },
-  { value: '4.2.2.4', label: '𝑳𝒆𝒗𝒆𝒍3 ᴄʟᴀsɪᴄ『4』' },
-  { value: '4.2.2.5', label: '𝑳𝒆𝒗𝒆𝒍3 ᴄʟᴀsɪᴄ『5』' },
-  { value: '4.2.2.6', label: '𝑳𝒆𝒗𝒆𝒍3 ᴄʟᴀsɪᴄ『6』' },
-  { value: '74.82.42.42', label: '𝑯𝒖𝒓𝒓𝒊𝒄𝒂𝒏𝒆 𝑬𝒍𝒆𝒄𝒕𝒓𝒊𝒄 ᴘʀɪᴍᴀʀʏ' },
-  { value: '66.220.18.42', label: '𝑯𝒖𝒓𝒓𝒊𝒄𝒂𝒏𝒆 𝑬𝒍𝒆𝒄𝒕𝒓𝒊𝒄 sᴇᴄᴏɴᴅᴀʀʏ' },
-  { value: '103.86.96.100', label: '𝑵𝒐𝒓𝒅 𝑫𝒏𝒔 ᴘʀɪᴍᴀʀʏ' },
-  { value: '103.86.99.100', label: '𝑵𝒐𝒓𝒅 𝑫𝒏𝒔 sᴇᴄᴏɴᴅᴀʀʏ' },
+  { value: '78.157.32.202', label: 'Shelter · Primary', isPro: false },
+  { value: '78.157.32.205', label: 'Shelter · Secondary', isPro: false },
+  { value: '8.8.8.8, dns.google, google.com', label: 'Google Pro · Primary', isPro: true },
+  { value: '8.8.4.4, dns.google, google.com', label: 'Google Pro · Secondary', isPro: true },
+  { value: '1.1.1.1, cloudflare-dns.com, cloudflare.com', label: 'Cloudflare Pro · Primary', isPro: true },
+  { value: '1.0.0.1, cloudflare-dns.com, cloudflare.com', label: 'Cloudflare Pro · Secondary', isPro: true },
+  { value: '9.9.9.9, dns.quad9.net, quad9.net', label: 'Quad9 Pro · Primary', isPro: true },
+  { value: '149.112.112.112, dns.quad9.net, quad9.net', label: 'Quad9 Pro · Secondary', isPro: true },
+  { value: '208.67.222.222, doh.opendns.com, opendns.com', label: 'OpenDNS Pro · Primary', isPro: true },
+  { value: '208.67.220.220, doh.opendns.com, opendns.com', label: 'OpenDNS Pro · Secondary', isPro: true },
+  { value: '94.140.14.14, dns.adguard-dns.com, adguard.com', label: 'AdGuard Pro · Primary', isPro: true },
+  { value: '94.140.15.15, dns.adguard-dns.com, adguard.com', label: 'AdGuard Pro · Secondary', isPro: true },
+  { value: '78.157.42.100, electrotm.org', label: 'Electro Pro · Primary', isPro: true },
+  { value: '78.157.42.101, electrotm.org', label: 'Electro Pro · Secondary', isPro: true },
+  { value: '10.202.10.10, radar.local', label: 'Radar Pro · Primary', isPro: true },
+  { value: '10.202.10.11, radar.local', label: 'Radar Pro · Secondary', isPro: true },
+  { value: '114.114.114.114', label: '114DNS · Primary', isPro: false },
+  { value: '114.114.115.115', label: '114DNS · Secondary', isPro: false },
+  { value: '223.5.5.5', label: 'AliDNS · Primary', isPro: false },
+  { value: '223.6.6.6', label: 'AliDNS · Secondary', isPro: false },
+  { value: '101.226.4.6', label: 'DNS Spai · Primary', isPro: false },
+  { value: '218.30.118.6', label: 'DNS Spai · Secondary', isPro: false },
+  { value: '119.29.29.29', label: 'DNSPod · Primary', isPro: false },
+  { value: '119.28.28.28', label: 'DNSPod · Secondary', isPro: false },
+  { value: '216.146.35.35', label: 'Dyn · Primary', isPro: false },
+  { value: '216.146.36.36', label: 'Dyn · Secondary', isPro: false },
+  { value: '156.154.70.1', label: 'Neustar · Primary', isPro: false },
+  { value: '156.154.71.1', label: 'Neustar · Secondary', isPro: false },
+  { value: '199.85.126.10', label: 'Norton · Primary', isPro: false },
+  { value: '199.85.127.10', label: 'Norton · Secondary', isPro: false },
+  { value: '8.8.8.8', label: 'Google · Primary', isPro: false },
+  { value: '8.8.4.4', label: 'Google · Secondary', isPro: false },
+  { value: '1.1.1.1', label: 'Cloudflare · Primary', isPro: false },
+  { value: '1.0.0.1', label: 'Cloudflare · Secondary', isPro: false },
+  { value: '9.9.9.9', label: 'Quad9 · Primary', isPro: false },
+  { value: '149.112.112.112', label: 'Quad9 · Secondary', isPro: false },
+  { value: '208.67.222.222', label: 'OpenDNS · Primary', isPro: false },
+  { value: '208.67.220.220', label: 'OpenDNS · Secondary', isPro: false },
+  { value: '94.140.14.14', label: 'AdGuard · Primary', isPro: false },
+  { value: '94.140.15.15', label: 'AdGuard · Secondary', isPro: false },
+  { value: '78.157.42.100', label: 'Electro · Primary', isPro: false },
+  { value: '78.157.42.101', label: 'Electro · Secondary', isPro: false },
+  { value: '10.202.10.10', label: 'Radar · Primary', isPro: false },
+  { value: '10.202.10.11', label: 'Radar · Secondary', isPro: false },
+  { value: '77.88.8.8', label: 'Yandex · Primary', isPro: false },
+  { value: '77.88.8.1', label: 'Yandex · Secondary', isPro: false },
+  { value: '84.200.69.80', label: 'DNS.Watch · Primary', isPro: false },
+  { value: '84.200.70.40', label: 'DNS.Watch · Secondary', isPro: false },
+  { value: '178.22.122.100', label: 'Shecan · Primary', isPro: false },
+  { value: '185.51.200.2', label: 'Shecan · Secondary', isPro: false },
+  { value: '185.55.226.26', label: 'Begzar · Primary', isPro: false },
+  { value: '185.55.225.25', label: 'Begzar · Secondary', isPro: false },
+  { value: '209.244.0.3', label: 'Level3 · Primary', isPro: false },
+  { value: '209.244.0.4', label: 'Level3 · Secondary', isPro: false },
+  { value: '4.2.2.1', label: 'Level3 Classic 1', isPro: false },
+  { value: '4.2.2.2', label: 'Level3 Classic 2', isPro: false },
+  { value: '4.2.2.3', label: 'Level3 Classic 3', isPro: false },
+  { value: '4.2.2.4', label: 'Level3 Classic 4', isPro: false },
+  { value: '4.2.2.5', label: 'Level3 Classic 5', isPro: false },
+  { value: '4.2.2.6', label: 'Level3 Classic 6', isPro: false },
+  { value: '74.82.42.42', label: 'Hurricane · Primary', isPro: false },
+  { value: '66.220.18.42', label: 'Hurricane · Secondary', isPro: false },
+  { value: '103.86.96.100', label: 'NordDNS · Primary', isPro: false },
+  { value: '103.86.99.100', label: 'NordDNS · Secondary', isPro: false },
 ];
+
+// Only non-Pro DNS entries for the standalone DNS generator
+const FREE_DNS_OPTIONS = WG_DNS_OPTIONS.filter((d) => !d.isPro);
 
 const PAGE_SIZE = 10;
 const NAME_REGEX = /^[A-Za-z0-9]{1,15}$/;
@@ -231,7 +175,24 @@ function generateValidBase64Key() {
   return btoa(s);
 }
 
-function generateWireGuardConfig(name, countryValue, dnsSelected) {
+function buildFooterLinksHtml() {
+  return `<a href="https://t.me/PickoGaming">CHANEL</a> | <a href="https://t.me/picko_gp">GROUP</a> | <a href="https://t.me/addlist/hUtH6Ed5TFpjOGE0">FOLDER</a>`;
+}
+
+function buildWireGuardCaption(country) {
+  return (
+    `<b>PICKO PING SERVICE ࿐࿐</b>\n\n` +
+    `Server Country 『${country.flag} <i>${escapeHtml(country.enName)}</i>』\n\n` +
+    `<b><i>WireGuard config</i></b>\n\n` +
+    `Ping range <i>2 0ᵐˢ &amp; 8 0ᵐˢ</i>\n\n` +
+    `➢ <b><i><a href="https://play.google.com/store/apps/details?id=com.wireguard.android">Download WireGuard.APK</a></i></b>\n\n` +
+    `➢ <b><i><a href="https://play.google.com/store/apps/details?id=com.zaneschepke.wireguardautotunnel">Download WG Tunnel.APK</a></i></b>\n\n` +
+    `<blockquote expandable>#WireGuard\n#WG\n#WgTunnel\n#Free</blockquote>\n\n` +
+    buildFooterLinksHtml()
+  );
+}
+
+function generateWireGuardConfig(name, countryValue, dnsSelected, ipv6Enabled) {
   const [ipv4Prefix, ipv6Prefix] = countryValue.split('|');
   const part1 = Math.floor(Math.random() * 255);
   const part2 = Math.floor(Math.random() * 255);
@@ -272,14 +233,22 @@ function generateWireGuardConfig(name, countryValue, dnsSelected) {
   const seekV4 = `aQewq.ipvPicko-${part1}-${part2}-${part3}-${part4}-${part5}-${part6}.QcPk`;
   const seekV6 = `pk.Qweg-${part11}-${part7}-${part8}-${part9}-${part10}.cqwQd.Picko`;
 
+  const dnsLine1 = ipv6Enabled
+    ? `DNS = ${dnsSelected}, ${dns41}, ${dns61}, ${dns62}`
+    : `DNS = ${dnsSelected}, ${dns41}`;
+
+  const dnsLine2 = ipv6Enabled
+    ? `DNS = ${seekV4}, ${seekV6}`
+    : `DNS = ${seekV4}`;
+
   const configText =
     `[Interface]\n` +
     `PrivateKey = ${privateKey}\n` +
     `Address = ${addressV4}, ${addressV6}\n` +
     `MTU = ${mtu}\n` +
     `ListenPort = ${port}\n` +
-    `DNS = ${dnsSelected}, ${dns41}, ${dns61}, ${dns62}\n` +
-    `DNS = ${seekV4}, ${seekV6}\n\n` +
+    `${dnsLine1}\n` +
+    `${dnsLine2}\n\n` +
     `[Peer]\n` +
     `PublicKey = ${publicKey}\n` +
     `PersistentKeepalive = 25\n` +
@@ -290,18 +259,23 @@ function generateWireGuardConfig(name, countryValue, dnsSelected) {
   return { configText, endpoint: `${endpoint}:62050`, mtu, port };
 }
 
-function generateDnsCodes(countryValue) {
+function generateDnsCodes(countryValue, primaryDnsIp, ipv6Enabled) {
   const [ipv4Prefix, ipv6Prefix] = countryValue.split('|');
   const hex = () => Math.floor(Math.random() * 0xffff).toString(16).padStart(4, '0');
   const octet = () => Math.floor(Math.random() * 254) + 1;
-  const ipv4 = `${ipv4Prefix}.${octet()}.${octet()}`;
+  const generatedIpv4 = `${ipv4Prefix}.${octet()}.${octet()}`;
   const t2 = `${ipv6Prefix}::${hex()}`;
   const ipv6Alpha = `${t2}:${hex()}:c`;
   const ipv6Beta = `${t2}:${hex()}:b`;
-  return { ipv4, ipv6Alpha, ipv6Beta };
+  return {
+    primaryDnsIp,
+    generatedIpv4,
+    ipv6Alpha: ipv6Enabled ? ipv6Alpha : null,
+    ipv6Beta: ipv6Enabled ? ipv6Beta : null,
+  };
 }
 
-function buildGridRows(items, page, callbackPrefix) {
+function buildGridRows(items, page, makeCallbackData, getStyle) {
   const totalPages = Math.ceil(items.length / PAGE_SIZE);
   const safePage = Math.max(0, Math.min(page, totalPages - 1));
   const start = safePage * PAGE_SIZE;
@@ -309,14 +283,25 @@ function buildGridRows(items, page, callbackPrefix) {
   const rows = [];
 
   for (let i = 0; i < slice.length; i += 2) {
-    const row = [
-      { text: slice[i].label, callback_data: `${callbackPrefix}:${start + i}` },
-    ];
+    const leftIdx = start + i;
+    const leftBtn = {
+      text: slice[i].label,
+      callback_data: makeCallbackData(leftIdx),
+    };
+    const leftStyle = getStyle ? getStyle(slice[i]) : undefined;
+    if (leftStyle) leftBtn.style = leftStyle;
+
+    const row = [leftBtn];
+
     if (slice[i + 1]) {
-      row.push({
+      const rightIdx = start + i + 1;
+      const rightBtn = {
         text: slice[i + 1].label,
-        callback_data: `${callbackPrefix}:${start + i + 1}`,
-      });
+        callback_data: makeCallbackData(rightIdx),
+      };
+      const rightStyle = getStyle ? getStyle(slice[i + 1]) : undefined;
+      if (rightStyle) rightBtn.style = rightStyle;
+      row.push(rightBtn);
     }
     rows.push(row);
   }
@@ -324,13 +309,13 @@ function buildGridRows(items, page, callbackPrefix) {
   return { rows, safePage, totalPages };
 }
 
-function buildPaginationRow(safePage, totalPages, pageCbPrefix) {
+function buildPaginationRow(safePage, totalPages, makePageCb) {
   const prevPage = safePage > 0 ? safePage - 1 : totalPages - 1;
   const nextPage = safePage < totalPages - 1 ? safePage + 1 : 0;
   return [
-    { text: '◀️ قبلی', callback_data: `${pageCbPrefix}:${prevPage}` },
+    { text: '◀️ قبلی', callback_data: makePageCb(prevPage), style: 'primary' },
     { text: `صفحه ${safePage + 1} از ${totalPages}`, callback_data: 'noop' },
-    { text: '▶️ بعدی', callback_data: `${pageCbPrefix}:${nextPage}` },
+    { text: '▶️ بعدی', callback_data: makePageCb(nextPage), style: 'primary' },
   ];
 }
 
@@ -407,6 +392,8 @@ async function renderSingleMessage(token, chatId, msgId, text, inlineKeyboard) {
       message_id: msgId,
       text,
       parse_mode: 'HTML',
+      link_preview_options: { is_disabled: true },
+      disable_web_page_preview: true,
       reply_markup: { inline_keyboard: inlineKeyboard },
     });
     if (edited.ok || (edited.description && edited.description.includes('message is not modified'))) {
@@ -418,6 +405,8 @@ async function renderSingleMessage(token, chatId, msgId, text, inlineKeyboard) {
     chat_id: chatId,
     text,
     parse_mode: 'HTML',
+    link_preview_options: { is_disabled: true },
+    disable_web_page_preview: true,
     reply_markup: { inline_keyboard: inlineKeyboard },
   });
   return sent.ok ? sent.result.message_id : msgId;
@@ -426,145 +415,291 @@ async function renderSingleMessage(token, chatId, msgId, text, inlineKeyboard) {
 function getMainMenuView() {
   return {
     text:
-      '🤖 <b>ربات تولید کانفیگ WireGuard و DNS</b>\n\n' +
-      'لطفاً یکی از سرویس‌های زیر را انتخاب کنید:',
+      '<b>⚡ PICKO PING SERVICE</b>\n\n' +
+      '🤖 به ربات ساخت کانفیگ <b>WireGuard</b> و <b>DNS</b> خوش آمدید.\n' +
+      'برای شروع یکی از بخش‌های زیر را انتخاب کنید:',
     keyboard: [
-      [{ text: '🛡️ وایرگارد (WireGuard)', callback_data: 'm:wg' }],
-      [{ text: '🌐 دی‌ان‌اس (DNS)', callback_data: 'm:dns' }],
+      [{ text: '🛡️ ساخت کانفیگ وایرگارد (WireGuard)', callback_data: 'm:wg', style: 'primary' }],
+      [{ text: '🌐 تولید دی‌ان‌اس اختصاصی (DNS)', callback_data: 'm:dns', style: 'success' }],
     ],
   };
 }
 
 function getWgNamePromptView(errorText = '') {
-  const prefix = errorText
-    ? `❌ <b>${escapeHtml(errorText)}</b>\n\n`
-    : '';
+  const prefix = errorText ? `❌ <b>${escapeHtml(errorText)}</b>\n\n` : '';
   return {
     text:
       `${prefix}🛡️ <b>ساخت کانفیگ وایرگارد — مرحله ۱ از ۳</b>\n\n` +
-      'لطفاً یک نام برای کانفیگ خود ارسال کنید:\n' +
-      '• کمتر از ۱۶ کاراکتر (۱ تا ۱۵ حرف)\n' +
+      '📝 لطفاً یک نام دلخواه برای فایل کانفیگ ارسال کنید:\n' +
+      '<blockquote>• کمتر از ۱۶ کاراکتر (۱ تا ۱۵ حرف)\n' +
       '• فقط حروف انگلیسی کوچک و بزرگ (a-z, A-Z) و اعداد (0-9)\n' +
-      '• بدون فاصله (Space)',
+      '• بدون فاصله (Space)</blockquote>',
     keyboard: [
-      [{ text: '🎲 انتخاب نام تصادفی', callback_data: 'w:rn' }],
-      [{ text: '🔙 بازگشت به منوی اصلی', callback_data: 'm:home' }],
+      [{ text: '🎲 انتخاب نام تصادفی خودکار', callback_data: 'w:rn', style: 'primary' }],
+      [{ text: '🔙 بازگشت به منوی اصلی', callback_data: 'm:home', style: 'danger' }],
     ],
   };
 }
 
 function getWgCountryView(name, page) {
-  const { rows, safePage, totalPages } = buildGridRows(WG_COUNTRIES, page, `w:d:${name}`);
-  // Note: buildGridRows produces `${callbackPrefix}:${idx}`, so let's map to `w:d:${name}:${idx}:0`
-  const mappedRows = rows.map((row) =>
-    row.map((btn) => ({ text: btn.text, callback_data: `${btn.callback_data}:0` }))
+  const { rows, safePage, totalPages } = buildGridRows(
+    COUNTRIES,
+    page,
+    (idx) => `w:d:${name}:${idx}:0:1`,
+    (item) => (item.isPro ? 'primary' : undefined)
   );
-  mappedRows.push(buildPaginationRow(safePage, totalPages, `w:c:${name}`));
-  mappedRows.push([
-    { text: '🔙 بازگشت (تغییر نام)', callback_data: 'm:wg' },
-    { text: '🏠 منوی اصلی', callback_data: 'm:home' },
+  rows.push(buildPaginationRow(safePage, totalPages, (p) => `w:c:${name}:${p}`));
+  rows.push([
+    { text: '🔙 تغییر نام', callback_data: 'm:wg', style: 'danger' },
+    { text: '🏠 منوی اصلی', callback_data: 'm:home', style: 'danger' },
   ]);
 
   return {
     text:
       `🛡️ <b>ساخت کانفیگ وایرگارد — مرحله ۲ از ۳</b>\n\n` +
-      `📝 نام کانفیگ: <code>${escapeHtml(name)}</code>\n` +
-      `لطفاً کشور سرور مورد نظر را انتخاب کنید:`,
-    keyboard: mappedRows,
+      `📝 نام کانفیگ: <code>${escapeHtml(name)}.conf</code>\n` +
+      `🌍 کشور سرور مورد نظر خود را از لیست زیر انتخاب کنید:\n` +
+      `<i>(کشورهای آبی‌رنگ دارای علامت ⭐ سرورهای ویژه هستند)</i>`,
+    keyboard: rows,
   };
 }
 
-function getWgDnsView(name, cIdx, dPage) {
-  const country = WG_COUNTRIES[cIdx] || WG_COUNTRIES[0];
+function getWgDnsView(name, cIdx, dPage, v6) {
+  const country = COUNTRIES[cIdx] || COUNTRIES[0];
   const { rows, safePage, totalPages } = buildGridRows(
     WG_DNS_OPTIONS,
     dPage,
-    `w:r:${name}:${cIdx}`
+    (dIdx) => `w:r:${name}:${cIdx}:${dIdx}:${v6}`,
+    (item) => (item.isPro ? 'primary' : undefined)
   );
-  rows.push(buildPaginationRow(safePage, totalPages, `w:d:${name}:${cIdx}`));
+
+  const v6ToggleBtn =
+    v6 === 1
+      ? {
+          text: '🟢 IPv6: روشن (کلیک برای خاموش کردن)',
+          callback_data: `w:d:${name}:${cIdx}:${safePage}:0`,
+          style: 'success',
+        }
+      : {
+          text: '🔴 IPv6: خاموش (کلیک برای روشن کردن)',
+          callback_data: `w:d:${name}:${cIdx}:${safePage}:1`,
+          style: 'danger',
+        };
+
+  rows.unshift([v6ToggleBtn]);
+  rows.push(buildPaginationRow(safePage, totalPages, (p) => `w:d:${name}:${cIdx}:${p}:${v6}`));
   rows.push([
-    { text: '🔙 بازگشت (تغییر کشور)', callback_data: `w:c:${name}:${Math.floor(cIdx / PAGE_SIZE)}` },
-    { text: '🏠 منوی اصلی', callback_data: 'm:home' },
+    {
+      text: '🔙 تغییر کشور',
+      callback_data: `w:c:${name}:${Math.floor(cIdx / PAGE_SIZE)}`,
+      style: 'danger',
+    },
+    { text: '🏠 منوی اصلی', callback_data: 'm:home', style: 'danger' },
   ]);
 
   return {
     text:
       `🛡️ <b>ساخت کانفیگ وایرگارد — مرحله ۳ از ۳</b>\n\n` +
-      `📝 نام کانفیگ: <code>${escapeHtml(name)}</code>\n` +
-      `🌍 کشور: <b>${escapeHtml(country.label)}</b>\n\n` +
-      `لطفاً DNS مورد نظر خود را انتخاب کنید:`,
+      `📝 نام فایل: <code>${escapeHtml(name)}.conf</code>\n` +
+      `🌍 کشور: <b>${country.flag} ${escapeHtml(country.faName)} · ${escapeHtml(country.enName)}</b>\n` +
+      `📡 وضعیت IPv6: <b>${v6 === 1 ? '🟢 روشن (نسل ۴ + نسل ۶)' : '🔴 خاموش (بدون DNS نسل ۶)'}</b>\n\n` +
+      `🧭 دی‌ان‌اس مورد نظر خود را انتخاب کنید:`,
     keyboard: rows,
   };
 }
 
-function getWgConfirmView(name, cIdx, dIdx) {
-  const country = WG_COUNTRIES[cIdx] || WG_COUNTRIES[0];
+function getWgConfirmView(name, cIdx, dIdx, v6) {
+  const country = COUNTRIES[cIdx] || COUNTRIES[0];
   const dns = WG_DNS_OPTIONS[dIdx] || WG_DNS_OPTIONS[0];
+  const toggleV6 = v6 === 1 ? 0 : 1;
+
   return {
     text:
-      `🛡️ <b>تأیید و ساخت کانفیگ وایرگارد</b>\n\n` +
+      `🛡️ <b>تأیید نهایی کانفیگ وایرگارد</b>\n\n` +
       `📝 نام فایل: <code>${escapeHtml(name)}.conf</code>\n` +
-      `🌍 کشور: <b>${escapeHtml(country.label)}</b>\n` +
+      `🌍 کشور: <b>${country.flag} ${escapeHtml(country.faName)} · ${escapeHtml(country.enName)}</b>\n` +
       `🧭 دی‌ان‌اس: <b>${escapeHtml(dns.label)}</b>\n` +
-      `<code>${escapeHtml(dns.value)}</code>\n\n` +
-      `برای ساخت و دریافت فایل کانفیگ روی دکمه زیر بزنید:`,
+      `<code>${escapeHtml(dns.value)}</code>\n` +
+      `📡 IPv6: <b>${v6 === 1 ? '🟢 فعال' : '🔴 غیرفعال (بدون DNS نسل ۶)'}</b>`,
     keyboard: [
-      [{ text: '⚡ ساخت کانفیگ', callback_data: `w:g:${name}:${cIdx}:${dIdx}` }],
-      [{ text: '🔙 بازگشت (تغییر DNS)', callback_data: `w:d:${name}:${cIdx}:${Math.floor(dIdx / PAGE_SIZE)}` }],
-      [{ text: '🏠 منوی اصلی', callback_data: 'm:home' }],
+      [
+        {
+          text: '⚡ ساخت و ارسال کانفیگ',
+          callback_data: `w:g:${name}:${cIdx}:${dIdx}:${v6}`,
+          style: 'success',
+        },
+      ],
+      [
+        {
+          text: v6 === 1 ? '🟢 IPv6: روشن (تغییر)' : '🔴 IPv6: خاموش (تغییر)',
+          callback_data: `w:r:${name}:${cIdx}:${dIdx}:${toggleV6}`,
+          style: v6 === 1 ? 'success' : 'danger',
+        },
+      ],
+      [
+        {
+          text: '🔙 تغییر DNS',
+          callback_data: `w:d:${name}:${cIdx}:${Math.floor(dIdx / PAGE_SIZE)}:${v6}`,
+          style: 'danger',
+        },
+        { text: '🏠 منوی اصلی', callback_data: 'm:home', style: 'danger' },
+      ],
     ],
   };
 }
 
 function getDnsCountryListView(page) {
-  const { rows, safePage, totalPages } = buildGridRows(DNS_COUNTRIES, page, 'd:s');
-  rows.push(buildPaginationRow(safePage, totalPages, 'd:p'));
-  rows.push([{ text: '🔙 بازگشت به منوی اصلی', callback_data: 'm:home' }]);
+  const { rows, safePage, totalPages } = buildGridRows(
+    COUNTRIES,
+    page,
+    (cIdx) => `d:d:${cIdx}:0:1`,
+    (item) => (item.isPro ? 'primary' : undefined)
+  );
+  rows.push(buildPaginationRow(safePage, totalPages, (p) => `d:p:${p}`));
+  rows.push([{ text: '🔙 بازگشت به منوی اصلی', callback_data: 'm:home', style: 'danger' }]);
 
   return {
     text:
-      `🌐 <b>تولید کد DNS اختصاصی</b>\n\n` +
-      `لطفاً کشور مورد نظر خود را از لیست زیر انتخاب کنید:`,
+      `🌐 <b>تولید کد DNS — مرحله ۱ از ۲</b>\n\n` +
+      `🌍 لطفاً کشور مورد نظر خود را انتخاب کنید:\n` +
+      `<i>(کشورهای آبی‌رنگ دارای علامت ⭐ سرورهای ویژه هستند)</i>`,
     keyboard: rows,
   };
 }
 
-function getDnsSelectedView(cIdx) {
-  const country = DNS_COUNTRIES[cIdx] || DNS_COUNTRIES[0];
+function getDnsProviderView(cIdx, dPage, v6) {
+  const country = COUNTRIES[cIdx] || COUNTRIES[0];
+  const { rows, safePage, totalPages } = buildGridRows(
+    FREE_DNS_OPTIONS,
+    dPage,
+    (dIdx) => `d:r:${cIdx}:${dIdx}:${v6}`
+  );
+
+  const v6ToggleBtn =
+    v6 === 1
+      ? {
+          text: '🟢 IPv6: روشن (نسل ۴ + نسل ۶)',
+          callback_data: `d:d:${cIdx}:${safePage}:0`,
+          style: 'success',
+        }
+      : {
+          text: '🔴 IPv6: خاموش (فقط نسل ۴)',
+          callback_data: `d:d:${cIdx}:${safePage}:1`,
+          style: 'danger',
+        };
+
+  rows.unshift([v6ToggleBtn]);
+  rows.push(buildPaginationRow(safePage, totalPages, (p) => `d:d:${cIdx}:${p}:${v6}`));
+  rows.push([
+    {
+      text: '🔙 تغییر کشور',
+      callback_data: `d:p:${Math.floor(cIdx / PAGE_SIZE)}`,
+      style: 'danger',
+    },
+    { text: '🏠 منوی اصلی', callback_data: 'm:home', style: 'danger' },
+  ]);
+
   return {
     text:
-      `🌐 <b>تولید کد DNS اختصاصی</b>\n\n` +
-      `🏳️ کشور انتخاب شده:\n<b>${escapeHtml(country.label)}</b>\n\n` +
-      `برای تولید آدرس‌های IPv4 و IPv6 روی دکمه «ساخت DNS» بزنید:`,
+      `🌐 <b>تولید کد DNS — مرحله ۲ از ۲</b>\n\n` +
+      `🌍 کشور انتخاب‌شده: <b>${country.flag} ${escapeHtml(country.faName)} · ${escapeHtml(country.enName)}</b>\n` +
+      `📡 وضعیت IPv6: <b>${v6 === 1 ? '🟢 روشن' : '🔴 خاموش (فقط IPv4)'}</b>\n\n` +
+      `🧭 سرویس DNS پرایمری را انتخاب کنید (نسخه‌های بدون Pro):`,
+    keyboard: rows,
+  };
+}
+
+function getDnsConfirmView(cIdx, dIdx, v6) {
+  const country = COUNTRIES[cIdx] || COUNTRIES[0];
+  const dns = FREE_DNS_OPTIONS[dIdx] || FREE_DNS_OPTIONS[0];
+  const toggleV6 = v6 === 1 ? 0 : 1;
+
+  return {
+    text:
+      `🌐 <b>تأیید و ساخت کد DNS</b>\n\n` +
+      `🌍 کشور: <b>${country.flag} ${escapeHtml(country.faName)} · ${escapeHtml(country.enName)}</b>\n` +
+      `🧭 DNS پرایمری: <b>${escapeHtml(dns.label)}</b> (<code>${escapeHtml(dns.value)}</code>)\n` +
+      `📡 وضعیت IPv6: <b>${v6 === 1 ? '🟢 روشن (IPv4 + IPv6)' : '🔴 خاموش (فقط IPv4)'}</b>\n\n` +
+      `برای تولید کدهای آماده کپی روی دکمه زیر بزنید:`,
     keyboard: [
-      [{ text: '⚡ ساخت DNS', callback_data: `d:g:${cIdx}` }],
-      [{ text: '🔙 بازگشت به لیست کشورها', callback_data: `d:p:${Math.floor(cIdx / PAGE_SIZE)}` }],
-      [{ text: '🏠 منوی اصلی', callback_data: 'm:home' }],
+      [{ text: '⚡ ساخت DNS', callback_data: `d:g:${cIdx}:${dIdx}:${v6}`, style: 'success' }],
+      [
+        {
+          text: v6 === 1 ? '🟢 IPv6: روشن (تغییر)' : '🔴 IPv6: خاموش (تغییر)',
+          callback_data: `d:r:${cIdx}:${dIdx}:${toggleV6}`,
+          style: v6 === 1 ? 'success' : 'danger',
+        },
+      ],
+      [
+        {
+          text: '🔙 تغییر DNS',
+          callback_data: `d:d:${cIdx}:${Math.floor(dIdx / PAGE_SIZE)}:${v6}`,
+          style: 'danger',
+        },
+        { text: '🏠 منوی اصلی', callback_data: 'm:home', style: 'danger' },
+      ],
     ],
   };
 }
 
-function getDnsGeneratedView(cIdx) {
-  const country = DNS_COUNTRIES[cIdx] || DNS_COUNTRIES[0];
-  const { ipv4, ipv6Alpha, ipv6Beta } = generateDnsCodes(country.value);
+function getDnsGeneratedView(cIdx, dIdx, v6) {
+  const country = COUNTRIES[cIdx] || COUNTRIES[0];
+  const dns = FREE_DNS_OPTIONS[dIdx] || FREE_DNS_OPTIONS[0];
+  const ipv6Enabled = v6 === 1;
+  const { primaryDnsIp, generatedIpv4, ipv6Alpha, ipv6Beta } = generateDnsCodes(
+    country.value,
+    dns.value,
+    ipv6Enabled
+  );
+
+  const ipv6Block = ipv6Enabled
+    ? `𝐼𝒫𝓋-⁶ dns\n` +
+      `<code>${ipv6Alpha}</code>\n` +
+      `𝐼𝒫𝓋-⁶ dns\n` +
+      `<code>${ipv6Beta}</code>\n`
+    : '';
+
+  const hashtags = ipv6Enabled ? '#DNS\n#IPV4_IPV6\n#Free' : '#DNS\n#IPV4\n#free';
+
+  const text =
+    `<b>PICKO PING SERVICE ࿐࿐</b>\n\n` +
+    `Server Country 『${country.flag} <i>${escapeHtml(country.enName)}</i>』\n\n` +
+    `<b><i>Dns Code</i></b>\n\n` +
+    `Ping range <i>2 0ᵐˢ &amp; 8 0ᵐˢ</i>\n\n` +
+    `𝐼𝒫𝓋-⁴ dns\n` +
+    `<code>${escapeHtml(primaryDnsIp)}</code>\n` +
+    `𝐼𝒫𝓋-⁴ dns\n` +
+    `<code>${generatedIpv4}</code>\n` +
+    ipv6Block +
+    `<b><i>(Tap to copy)</i></b>\n\n` +
+    `<blockquote expandable>${hashtags}</blockquote>\n\n` +
+    buildFooterLinksHtml();
+
+  const toggleV6 = ipv6Enabled ? 0 : 1;
 
   return {
-    text:
-      `🌐 <b>کدهای DNS تولید شده</b>\n\n` +
-      `🏳️ <b>کشور:</b> ${escapeHtml(country.label)}\n` +
-      `━━━━━━━━━━━━━━━\n` +
-      `🔹 <b>IPv4 Tunnel Address</b>\n` +
-      `<code>${ipv4}</code>\n\n` +
-      `🔹 <b>IPv6 Segment Alpha</b>\n` +
-      `<code>${ipv6Alpha}</code>\n\n` +
-      `🔹 <b>IPv6 Segment Beta</b>\n` +
-      `<code>${ipv6Beta}</code>\n` +
-      `━━━━━━━━━━━━━━━\n` +
-      `👆 <i>برای کپی جداگانه هر کد، روی آن ضربه بزنید.</i>`,
+    text,
     keyboard: [
-      [{ text: '🔄 ساخت کد جدید', callback_data: `d:g:${cIdx}` }],
-      [{ text: '🔙 بازگشت', callback_data: `d:s:${cIdx}` }],
-      [{ text: '🏠 منوی اصلی', callback_data: 'm:home' }],
+      [
+        {
+          text: '🔄 ساخت کد جدید',
+          callback_data: `d:g:${cIdx}:${dIdx}:${v6}`,
+          style: 'primary',
+        },
+        {
+          text: ipv6Enabled ? '🔴 خاموش کردن IPv6' : '🟢 روشن کردن IPv6',
+          callback_data: `d:g:${cIdx}:${dIdx}:${toggleV6}`,
+          style: ipv6Enabled ? 'danger' : 'success',
+        },
+      ],
+      [
+        {
+          text: '🔙 بازگشت',
+          callback_data: `d:r:${cIdx}:${dIdx}:${v6}`,
+          style: 'danger',
+        },
+        { text: '🏠 منوی اصلی', callback_data: 'm:home', style: 'danger' },
+      ],
     ],
   };
 }
@@ -626,7 +761,8 @@ async function handleTelegramUpdate(token, update) {
         const name = parts[2];
         const cIdx = Number(parts[3] || 0);
         const dPage = Number(parts[4] || 0);
-        const view = getWgDnsView(name, cIdx, dPage);
+        const v6 = Number(parts[5] ?? 1);
+        const view = getWgDnsView(name, cIdx, dPage, v6);
         await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
         return;
       }
@@ -634,7 +770,8 @@ async function handleTelegramUpdate(token, update) {
         const name = parts[2];
         const cIdx = Number(parts[3] || 0);
         const dIdx = Number(parts[4] || 0);
-        const view = getWgConfirmView(name, cIdx, dIdx);
+        const v6 = Number(parts[5] ?? 1);
+        const view = getWgConfirmView(name, cIdx, dIdx, v6);
         await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
         return;
       }
@@ -642,13 +779,16 @@ async function handleTelegramUpdate(token, update) {
         const name = parts[2];
         const cIdx = Number(parts[3] || 0);
         const dIdx = Number(parts[4] || 0);
-        const country = WG_COUNTRIES[cIdx] || WG_COUNTRIES[0];
+        const v6 = Number(parts[5] ?? 1);
+        const ipv6Enabled = v6 === 1;
+        const country = COUNTRIES[cIdx] || COUNTRIES[0];
         const dns = WG_DNS_OPTIONS[dIdx] || WG_DNS_OPTIONS[0];
 
         const { configText, endpoint, mtu, port } = generateWireGuardConfig(
           name,
           country.value,
-          dns.value
+          dns.value,
+          ipv6Enabled
         );
 
         await tgSendDocument(
@@ -656,9 +796,7 @@ async function handleTelegramUpdate(token, update) {
           chatId,
           `${name}.conf`,
           configText,
-          `📄 <b>کانفیگ وایرگارد:</b> <code>${escapeHtml(name)}.conf</code>\n` +
-            `🌍 کشور: ${escapeHtml(country.label)}\n` +
-            `🧭 DNS: ${escapeHtml(dns.label)}`
+          buildWireGuardCaption(country)
         );
 
         await renderSingleMessage(
@@ -667,15 +805,25 @@ async function handleTelegramUpdate(token, update) {
           msgId,
           `✅ <b>فایل کانفیگ ساخته و ارسال شد!</b>\n\n` +
             `📄 فایل: <code>${escapeHtml(name)}.conf</code>\n` +
-            `🌍 کشور: <b>${escapeHtml(country.label)}</b>\n` +
+            `🌍 کشور: <b>${country.flag} ${escapeHtml(country.enName)}</b>\n` +
             `🧭 دی‌ان‌اس: <b>${escapeHtml(dns.label)}</b>\n` +
-            `🔗 Endpoint: <code>${endpoint}</code>\n` +
-            `⚙️ MTU: <code>${mtu}</code> · Port: <code>${port}</code>`,
+            `📡 IPv6: <b>${ipv6Enabled ? '🟢 روشن' : '🔴 خاموش'}</b>\n` +
+            `🔗 Endpoint: <code>${endpoint}</code> · MTU: <code>${mtu}</code> · Port: <code>${port}</code>`,
           [
-            [{ text: '🔄 ساخت مجدد کانفیگ', callback_data: `w:g:${name}:${cIdx}:${dIdx}` }],
             [
-              { text: '🔙 بازگشت', callback_data: `w:r:${name}:${cIdx}:${dIdx}` },
-              { text: '🏠 منوی اصلی', callback_data: 'm:home' },
+              {
+                text: '🔄 ساخت مجدد کانفیگ',
+                callback_data: `w:g:${name}:${cIdx}:${dIdx}:${v6}`,
+                style: 'primary',
+              },
+            ],
+            [
+              {
+                text: '🔙 بازگشت',
+                callback_data: `w:r:${name}:${cIdx}:${dIdx}:${v6}`,
+                style: 'danger',
+              },
+              { text: '🏠 منوی اصلی', callback_data: 'm:home', style: 'danger' },
             ],
           ]
         );
@@ -692,15 +840,27 @@ async function handleTelegramUpdate(token, update) {
         await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
         return;
       }
-      if (action === 's') {
+      if (action === 'd') {
         const cIdx = Number(parts[2] || 0);
-        const view = getDnsSelectedView(cIdx);
+        const dPage = Number(parts[3] || 0);
+        const v6 = Number(parts[4] ?? 1);
+        const view = getDnsProviderView(cIdx, dPage, v6);
+        await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
+        return;
+      }
+      if (action === 'r') {
+        const cIdx = Number(parts[2] || 0);
+        const dIdx = Number(parts[3] || 0);
+        const v6 = Number(parts[4] ?? 1);
+        const view = getDnsConfirmView(cIdx, dIdx, v6);
         await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
         return;
       }
       if (action === 'g') {
         const cIdx = Number(parts[2] || 0);
-        const view = getDnsGeneratedView(cIdx);
+        const dIdx = Number(parts[3] || 0);
+        const v6 = Number(parts[4] ?? 1);
+        const view = getDnsGeneratedView(cIdx, dIdx, v6);
         await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
         return;
       }
@@ -721,7 +881,7 @@ async function handleTelegramUpdate(token, update) {
     }
 
     const state = await getTransientState(chatId);
-    // Delete the user's text message to preserve the clean single-message interface
+    // Delete user's text message to preserve the single-message interface
     await tgApi(token, 'deleteMessage', { chat_id: chatId, message_id: msg.message_id });
 
     const isAwaitingName = state?.mode === 'await_wg_name';
@@ -759,7 +919,6 @@ async function handleTelegramUpdate(token, update) {
       return;
     }
 
-    // Fallback if user sends text outside name prompt
     const view = getMainMenuView();
     const nextMsgId = await renderSingleMessage(
       token,
