@@ -76,12 +76,30 @@ const RAW_COUNTRIES = [
   ['95.58|2a09:880', '🇰🇿', 'قزاقستان', 'Kazakhstan', false],
 ];
 
+const EXPICKO_APK_URL =
+  'https://github.com/eror-wgd/ExPicko/releases/download/V2.0.0/ExPickoVPN.apk';
+
+function countryCodeFromFlag(flag) {
+  const letters = [];
+  for (const ch of String(flag || '')) {
+    const cp = ch.codePointAt(0);
+    if (cp !== undefined && cp >= 0x1f1e6 && cp <= 0x1f1ff) {
+      letters.push(String.fromCharCode(65 + (cp - 0x1f1e6)));
+    }
+  }
+  if (letters.length === 2) {
+    return letters[0].toUpperCase() + letters[1].toLowerCase();
+  }
+  return 'Xx';
+}
+
 const COUNTRIES = RAW_COUNTRIES.map(([value, flag, faName, enName, isPro]) => ({
   value,
   flag,
   faName,
   enName,
   isPro,
+  code: countryCodeFromFlag(flag),
   label: isPro ? `${flag} ${faName} ⭐` : `${flag} ${faName}`,
 }));
 
@@ -425,21 +443,76 @@ function buildFooterLinksHtml() {
   return `<a href="https://t.me/PickoGaming">ᴄʜᴀɴᴇʟ</a> ∣ <a href="https://t.me/picko_gp">ɢʀᴏᴜᴘ</a> ∣ <a href="https://t.me/addlist/hUtH6Ed5TFpjOGE0">ғᴏʟᴅᴇʀ</a>`;
 }
 
-function buildWireGuardCaption(country) {
+function parseWgFlags(raw) {
+  const s = String(raw || '1100');
+  return {
+    v6: s[0] === '0' ? 0 : 1,
+    ep: s[1] === '0' ? 0 : 1,
+    ex: s[2] === '1' ? 1 : 0,
+    sec: s[3] === '1' ? 1 : 0,
+  };
+}
+
+function formatWgFlags(f) {
+  return `${f.v6 ? 1 : 0}${f.ep ? 1 : 0}${f.ex ? 1 : 0}${f.sec ? 1 : 0}`;
+}
+
+function parseDnsFlags(raw) {
+  const s = String(raw || '10');
+  return {
+    v6: s[0] === '0' ? 0 : 1,
+    sec: s[1] === '1' ? 1 : 0,
+  };
+}
+
+function formatDnsFlags(f) {
+  return `${f.v6 ? 1 : 0}${f.sec ? 1 : 0}`;
+}
+
+function normalizeDnsExportFileName(raw, fallbackBase = 'DNS-Export') {
+  const cleaned = String(raw || '')
+    .replace(/[/\\\0\r\n]/g, '')
+    .trim();
+  const base = !cleaned || /^\.+$/.test(cleaned) ? fallbackBase : cleaned;
+  return base.toLowerCase().endsWith('.txt') ? base : `${base}.txt`;
+}
+
+function buildWireGuardCaption(country, exPickoEnabled = false) {
+  const secondAppLine = exPickoEnabled
+    ? `➢ <a href="${EXPICKO_APK_URL}">${toBoldItalic('Download ExPickoVPN.APK')}</a>\n\n`
+    : `➢ <a href="https://play.google.com/store/apps/details?id=com.zaneschepke.wireguardautotunnel">${toBoldItalic('Download WG Tunnel.APK')}</a>\n\n`;
+
   return (
     `𝗣𝗜𝗖𝗞𝗢 𝗣𝗜𝗡𝗚 𝗦𝗘𝗥𝗩𝗜𝗖𝗘 ࿐࿐\n\n` +
     `Server Country『${country.flag} ${toBoldItalic(country.enName)}』\n\n` +
     `${toBoldItalic('WireGuard config')}\n\n` +
     `𝖯𝗂𝗇𝗀 𝗋𝖺𝗇𝗀𝖾 ２０ᵐˢ &amp;８０ᵐˢ\n\n` +
     `➢ <a href="https://play.google.com/store/apps/details?id=com.wireguard.android">${toBoldItalic('Download WireGuard.APK')}</a>\n\n` +
-    `➢ <a href="https://play.google.com/store/apps/details?id=com.zaneschepke.wireguardautotunnel">${toBoldItalic('Download WG Tunnel.APK')}</a>\n\n` +
+    secondAppLine +
     `<blockquote expandable>#WireGuard\n#WG\n#WgTunnel\n#Free</blockquote>\n` +
     buildFooterLinksHtml()
   );
 }
 
-function generateWireGuardConfig(name, countryValue, dnsSelected, ipv6Enabled) {
-  const [ipv4Prefix, ipv6Prefix] = countryValue.split('|');
+function buildDnsExportCaption(country, ipv6Enabled) {
+  const hashtags = ipv6Enabled ? '#DNS\n#IPV4_IPV6\n#Free' : '#DNS\n#IPV4\n#free';
+  return (
+    `𝗣𝗜𝗖𝗞𝗢 𝗣𝗜𝗡𝗚 𝗦𝗘𝗥𝗩𝗜𝗖𝗘 ࿐࿐\n\n` +
+    `Server Country『${country.flag} ${toBoldItalic(country.enName)}』\n\n` +
+    `𝘿𝙣𝙨 𝘾𝙤𝙙𝙚\n\n` +
+    `𝖯𝗂𝗇𝗀 𝗋𝖺𝗇𝗀𝖾 ２０ᵐˢ &amp;８０ᵐˢ\n\n` +
+    `➢ <a href="${EXPICKO_APK_URL}">${toBoldItalic('Download ExPickoVPN.APK')}</a>\n\n` +
+    `<blockquote expandable>${hashtags}</blockquote>\n` +
+    buildFooterLinksHtml()
+  );
+}
+
+function generateWireGuardConfig(name, country, dnsSelected, ipv6Enabled, options = {}) {
+  const endpointEnabled = options.endpointEnabled ?? true;
+  const exPickoEnabled = options.exPickoEnabled ?? false;
+  const secretEnabled = options.secretEnabled ?? false;
+
+  const [ipv4Prefix, ipv6Prefix] = country.value.split('|');
   const part1 = Math.floor(Math.random() * 255);
   const part2 = Math.floor(Math.random() * 255);
   const part3 = Math.floor(Math.random() * 255);
@@ -487,19 +560,26 @@ function generateWireGuardConfig(name, countryValue, dnsSelected, ipv6Enabled) {
     ? `DNS = ${seekV4}, ${seekV6}`
     : `DNS = ${seekV4}`;
 
+  const interfaceHeaderLines = exPickoEnabled
+    ? `#Countery: ${country.code}\n#secret: ${secretEnabled ? 'ON' : 'OFF'}\n`
+    : '';
+
+  const dnsBlock = exPickoEnabled ? `${dnsLine1}\n` : `${dnsLine1}\n${dnsLine2}\n`;
+  const endpointLine = endpointEnabled ? `Endpoint = ${endpoint}:62050\n` : '';
+
   const configText =
     `[Interface]\n` +
+    interfaceHeaderLines +
     `PrivateKey = ${privateKey}\n` +
     `Address = ${addressV4}, ${addressV6}\n` +
     `MTU = ${mtu}\n` +
     `ListenPort = ${port}\n` +
-    `${dnsLine1}\n` +
-    `${dnsLine2}\n\n` +
+    `${dnsBlock}\n` +
     `[Peer]\n` +
     `PublicKey = ${publicKey}\n` +
     `PersistentKeepalive = 25\n` +
     `PreSharedKey = ${preSharedKey}\n` +
-    `Endpoint = ${endpoint}:62050\n` +
+    endpointLine +
     `AllowedIPs = ${allowed1}, ${aloowed2}\n`;
 
   return { configText, endpoint: `${endpoint}:62050`, mtu, port };
@@ -518,7 +598,22 @@ function generateDnsCodes(countryValue, primaryDnsIp, ipv6Enabled) {
     generatedIpv4,
     ipv6Alpha: ipv6Enabled ? ipv6Alpha : null,
     ipv6Beta: ipv6Enabled ? ipv6Beta : null,
+    ipv6Enabled,
   };
+}
+
+function generateDnsTxtContent(country, codes, secretEnabled) {
+  const lines = [
+    `#Countery:${country.code}`,
+    `#Secret:${secretEnabled ? 'ON' : 'OFF'}`,
+    `Primary: ${codes.primaryDnsIp}`,
+    `Secondary: ${codes.generatedIpv4}`,
+  ];
+  if (codes.ipv6Enabled && codes.ipv6Alpha && codes.ipv6Beta) {
+    lines.push(`PrimaryIPV6: ${codes.ipv6Alpha}`);
+    lines.push(`SecondaryIPV6: ${codes.ipv6Beta}`);
+  }
+  return `${lines.join('\n')}\n`;
 }
 
 function buildGridRows(items, page, makeCallbackData, getStyle) {
@@ -684,7 +779,7 @@ function getWgCountryView(name, page) {
   const { rows, safePage, totalPages } = buildGridRows(
     COUNTRIES,
     page,
-    (idx) => `w:d:${name}:${idx}:0:1`,
+    (idx) => `w:d:${name}:${idx}:0:1100`,
     (item) => (item.isPro ? 'primary' : undefined)
   );
   rows.push(buildPaginationRow(safePage, totalPages, (p) => `w:c:${name}:${p}`));
@@ -702,30 +797,58 @@ function getWgCountryView(name, page) {
   };
 }
 
-function getWgDnsView(name, cIdx, dPage, v6) {
+function buildWgToggleRows(prefix, flags) {
+  const toggleV6 = formatWgFlags({ ...flags, v6: flags.v6 ? 0 : 1 });
+  const toggleEp = formatWgFlags({ ...flags, ep: flags.ep ? 0 : 1 });
+  const toggleEx = formatWgFlags({ ...flags, ex: flags.ex ? 0 : 1 });
+  const toggleSec = formatWgFlags({ ...flags, sec: flags.sec ? 0 : 1 });
+
+  const row1 = [
+    {
+      text: flags.v6 ? '🟢 IPv6: روشن' : '🔴 IPv6: خاموش',
+      callback_data: `${prefix}:${toggleV6}`,
+      style: flags.v6 ? 'success' : 'danger',
+    },
+    {
+      text: flags.ep ? '🟢 Endpoint: فعال' : '🔴 Endpoint: غیرفعال',
+      callback_data: `${prefix}:${toggleEp}`,
+      style: flags.ep ? 'success' : 'danger',
+    },
+  ];
+
+  const row2 = [
+    {
+      text: flags.ex ? '🟢 هدر ExPicko (#Countery/#secret): فعال' : '⚪ هدر ExPicko: خاموش',
+      callback_data: `${prefix}:${toggleEx}`,
+      style: flags.ex ? 'primary' : undefined,
+    },
+  ];
+
+  if (flags.ex) {
+    row2.push({
+      text: flags.sec ? '🔑 #secret: ON' : '🔑 #secret: OFF',
+      callback_data: `${prefix}:${toggleSec}`,
+      style: flags.sec ? 'success' : 'danger',
+    });
+  }
+
+  return [row1, row2];
+}
+
+function getWgDnsView(name, cIdx, dPage, flagsStr) {
   const country = COUNTRIES[cIdx] || COUNTRIES[0];
+  const flags = parseWgFlags(flagsStr);
+  const fCode = formatWgFlags(flags);
   const { rows, safePage, totalPages } = buildGridRows(
     WG_DNS_OPTIONS,
     dPage,
-    (dIdx) => `w:r:${name}:${cIdx}:${dIdx}:${v6}`,
+    (dIdx) => `w:r:${name}:${cIdx}:${dIdx}:${fCode}`,
     (item) => (item.isPro ? 'primary' : undefined)
   );
 
-  const v6ToggleBtn =
-    v6 === 1
-      ? {
-          text: '🟢 IPv6: روشن (کلیک برای خاموش کردن)',
-          callback_data: `w:d:${name}:${cIdx}:${safePage}:0`,
-          style: 'success',
-        }
-      : {
-          text: '🔴 IPv6: خاموش (کلیک برای روشن کردن)',
-          callback_data: `w:d:${name}:${cIdx}:${safePage}:1`,
-          style: 'danger',
-        };
-
-  rows.unshift([v6ToggleBtn]);
-  rows.push(buildPaginationRow(safePage, totalPages, (p) => `w:d:${name}:${cIdx}:${p}:${v6}`));
+  const toggleRows = buildWgToggleRows(`w:d:${name}:${cIdx}:${safePage}`, flags);
+  rows.unshift(...toggleRows);
+  rows.push(buildPaginationRow(safePage, totalPages, (p) => `w:d:${name}:${cIdx}:${p}:${fCode}`));
   rows.push([
     {
       text: '🔙 تغییر کشور',
@@ -735,49 +858,57 @@ function getWgDnsView(name, cIdx, dPage, v6) {
     { text: '🏠 منوی اصلی', callback_data: 'm:home', style: 'danger' },
   ]);
 
+  const exSummary = flags.ex
+    ? `🟢 فعال (<code>#Countery: ${country.code}</code> · <code>#secret: ${flags.sec ? 'ON' : 'OFF'}</code> + حذف خط دوم DNS + لینک ExPickoVPN)`
+    : '🔴 خاموش (ساختار استاندارد WG Tunnel)';
+
   return {
     text:
       `🛡️ <b>ساخت کانفیگ وایرگارد — مرحله ۳ از ۳</b>\n\n` +
       `📝 نام فایل: <code>${escapeHtml(name)}.conf</code>\n` +
-      `🌍 کشور: <b>${country.flag} ${escapeHtml(country.faName)} · ${escapeHtml(country.enName)}</b>\n` +
-      `📡 وضعیت IPv6: <b>${v6 === 1 ? '🟢 روشن (نسل ۴ + نسل ۶)' : '🔴 خاموش (بدون DNS نسل ۶)'}</b>\n\n` +
+      `🌍 کشور: <b>${country.flag} ${escapeHtml(country.faName)} · ${escapeHtml(country.enName)}</b> (<code>${country.code}</code>)\n` +
+      `📡 IPv6: <b>${flags.v6 ? '🟢 روشن (نسل ۴ + نسل ۶)' : '🔴 خاموش (بدون DNS نسل ۶)'}</b>\n` +
+      `🔗 Endpoint: <b>${flags.ep ? '🟢 فعال' : '🔴 غیرفعال (حذف خط Endpoint)'}</b>\n` +
+      `🛡️ هدر ExPickoVPN: ${exSummary}\n\n` +
       `🧭 دی‌ان‌اس مورد نظر خود را انتخاب کنید:`,
     keyboard: rows,
   };
 }
 
-function getWgConfirmView(name, cIdx, dIdx, v6) {
+function getWgConfirmView(name, cIdx, dIdx, flagsStr) {
   const country = COUNTRIES[cIdx] || COUNTRIES[0];
   const dns = WG_DNS_OPTIONS[dIdx] || WG_DNS_OPTIONS[0];
-  const toggleV6 = v6 === 1 ? 0 : 1;
+  const flags = parseWgFlags(flagsStr);
+  const fCode = formatWgFlags(flags);
+  const toggleRows = buildWgToggleRows(`w:r:${name}:${cIdx}:${dIdx}`, flags);
+
+  const exSummary = flags.ex
+    ? `🟢 فعال (<code>#Countery: ${country.code}</code> · <code>#secret: ${flags.sec ? 'ON' : 'OFF'}</code> + حذف خط دوم DNS + جایگزینی ExPickoVPN)`
+    : '🔴 خاموش (حالت استاندارد)';
 
   return {
     text:
       `🛡️ <b>تأیید نهایی کانفیگ وایرگارد</b>\n\n` +
       `📝 نام فایل: <code>${escapeHtml(name)}.conf</code>\n` +
-      `🌍 کشور: <b>${country.flag} ${escapeHtml(country.faName)} · ${escapeHtml(country.enName)}</b>\n` +
+      `🌍 کشور: <b>${country.flag} ${escapeHtml(country.faName)} · ${escapeHtml(country.enName)}</b> (<code>${country.code}</code>)\n` +
       `🧭 دی‌ان‌اس: <b>${escapeHtml(dns.label)}</b>\n` +
       `<code>${escapeHtml(dns.value)}</code>\n` +
-      `📡 IPv6: <b>${v6 === 1 ? '🟢 فعال' : '🔴 غیرفعال (بدون DNS نسل ۶)'}</b>`,
+      `📡 IPv6: <b>${flags.v6 ? '🟢 فعال' : '🔴 غیرفعال (بدون DNS نسل ۶)'}</b>\n` +
+      `🔗 Endpoint: <b>${flags.ep ? '🟢 فعال' : '🔴 غیرفعال (بدون Endpoint)'}</b>\n` +
+      `🛡️ هدر ExPickoVPN: ${exSummary}`,
     keyboard: [
       [
         {
           text: '⚡ ساخت و ارسال کانفیگ',
-          callback_data: `w:g:${name}:${cIdx}:${dIdx}:${v6}`,
+          callback_data: `w:g:${name}:${cIdx}:${dIdx}:${fCode}`,
           style: 'success',
         },
       ],
-      [
-        {
-          text: v6 === 1 ? '🟢 IPv6: روشن (تغییر)' : '🔴 IPv6: خاموش (تغییر)',
-          callback_data: `w:r:${name}:${cIdx}:${dIdx}:${toggleV6}`,
-          style: v6 === 1 ? 'success' : 'danger',
-        },
-      ],
+      ...toggleRows,
       [
         {
           text: '🔙 تغییر DNS',
-          callback_data: `w:d:${name}:${cIdx}:${Math.floor(dIdx / PAGE_SIZE)}:${v6}`,
+          callback_data: `w:d:${name}:${cIdx}:${Math.floor(dIdx / PAGE_SIZE)}:${fCode}`,
           style: 'danger',
         },
         { text: '🏠 منوی اصلی', callback_data: 'm:home', style: 'danger' },
@@ -790,7 +921,7 @@ function getDnsCountryListView(page) {
   const { rows, safePage, totalPages } = buildGridRows(
     COUNTRIES,
     page,
-    (cIdx) => `d:d:${cIdx}:0:1`,
+    (cIdx) => `d:d:${cIdx}:0:10`,
     (item) => (item.isPro ? 'primary' : undefined)
   );
   rows.push(buildPaginationRow(safePage, totalPages, (p) => `d:p:${p}`));
@@ -804,29 +935,32 @@ function getDnsCountryListView(page) {
   };
 }
 
-function getDnsProviderView(cIdx, dPage, v6) {
+function getDnsProviderView(cIdx, dPage, flagsStr) {
   const country = COUNTRIES[cIdx] || COUNTRIES[0];
+  const flags = parseDnsFlags(flagsStr);
+  const fCode = formatDnsFlags(flags);
   const { rows, safePage, totalPages } = buildGridRows(
     FREE_DNS_OPTIONS,
     dPage,
-    (dIdx) => `d:r:${cIdx}:${dIdx}:${v6}`
+    (dIdx) => `d:r:${cIdx}:${dIdx}:${fCode}`
   );
 
-  const v6ToggleBtn =
-    v6 === 1
-      ? {
-          text: '🟢 IPv6: روشن (نسل ۴ + نسل ۶)',
-          callback_data: `d:d:${cIdx}:${safePage}:0`,
-          style: 'success',
-        }
-      : {
-          text: '🔴 IPv6: خاموش (فقط نسل ۴)',
-          callback_data: `d:d:${cIdx}:${safePage}:1`,
-          style: 'danger',
-        };
+  const toggleV6 = formatDnsFlags({ ...flags, v6: flags.v6 ? 0 : 1 });
+  const toggleSec = formatDnsFlags({ ...flags, sec: flags.sec ? 0 : 1 });
 
-  rows.unshift([v6ToggleBtn]);
-  rows.push(buildPaginationRow(safePage, totalPages, (p) => `d:d:${cIdx}:${p}:${v6}`));
+  rows.unshift([
+    {
+      text: flags.v6 ? '🟢 IPv6: روشن' : '🔴 IPv6: خاموش',
+      callback_data: `d:d:${cIdx}:${safePage}:${toggleV6}`,
+      style: flags.v6 ? 'success' : 'danger',
+    },
+    {
+      text: flags.sec ? '🔑 #Secret: ON' : '🔑 #Secret: OFF',
+      callback_data: `d:d:${cIdx}:${safePage}:${toggleSec}`,
+      style: flags.sec ? 'primary' : undefined,
+    },
+  ]);
+  rows.push(buildPaginationRow(safePage, totalPages, (p) => `d:d:${cIdx}:${p}:${fCode}`));
   rows.push([
     {
       text: '🔙 تغییر کشور',
@@ -839,38 +973,48 @@ function getDnsProviderView(cIdx, dPage, v6) {
   return {
     text:
       `🌐 <b>تولید کد DNS — مرحله ۲ از ۲</b>\n\n` +
-      `🌍 کشور انتخاب‌شده: <b>${country.flag} ${escapeHtml(country.faName)} · ${escapeHtml(country.enName)}</b>\n` +
-      `📡 وضعیت IPv6: <b>${v6 === 1 ? '🟢 روشن' : '🔴 خاموش (فقط IPv4)'}</b>\n\n` +
+      `🌍 کشور انتخاب‌شده: <b>${country.flag} ${escapeHtml(country.faName)} · ${escapeHtml(country.enName)}</b> (<code>${country.code}</code>)\n` +
+      `📡 وضعیت IPv6: <b>${flags.v6 ? '🟢 روشن (IPv4 + IPv6)' : '🔴 خاموش (فقط IPv4)'}</b>\n` +
+      `🔑 #Secret خروجی فایل: <b>${flags.sec ? 'ON' : 'OFF'}</b>\n\n` +
       `🧭 سرویس DNS پرایمری را انتخاب کنید (نسخه‌های بدون Pro):`,
     keyboard: rows,
   };
 }
 
-function getDnsConfirmView(cIdx, dIdx, v6) {
+function getDnsConfirmView(cIdx, dIdx, flagsStr) {
   const country = COUNTRIES[cIdx] || COUNTRIES[0];
   const dns = FREE_DNS_OPTIONS[dIdx] || FREE_DNS_OPTIONS[0];
-  const toggleV6 = v6 === 1 ? 0 : 1;
+  const flags = parseDnsFlags(flagsStr);
+  const fCode = formatDnsFlags(flags);
+  const toggleV6 = formatDnsFlags({ ...flags, v6: flags.v6 ? 0 : 1 });
+  const toggleSec = formatDnsFlags({ ...flags, sec: flags.sec ? 0 : 1 });
 
   return {
     text:
       `🌐 <b>تأیید و ساخت کد DNS</b>\n\n` +
-      `🌍 کشور: <b>${country.flag} ${escapeHtml(country.faName)} · ${escapeHtml(country.enName)}</b>\n` +
+      `🌍 کشور: <b>${country.flag} ${escapeHtml(country.faName)} · ${escapeHtml(country.enName)}</b> (<code>${country.code}</code>)\n` +
       `🧭 DNS پرایمری: <b>${escapeHtml(dns.label)}</b> (<code>${escapeHtml(dns.value)}</code>)\n` +
-      `📡 وضعیت IPv6: <b>${v6 === 1 ? '🟢 روشن (IPv4 + IPv6)' : '🔴 خاموش (فقط IPv4)'}</b>\n\n` +
+      `📡 وضعیت IPv6: <b>${flags.v6 ? '🟢 روشن (IPv4 + IPv6)' : '🔴 خاموش (فقط IPv4)'}</b>\n` +
+      `🔑 وضعیت #Secret: <b>${flags.sec ? 'ON' : 'OFF'}</b>\n\n` +
       `برای تولید کدهای آماده کپی روی دکمه زیر بزنید:`,
     keyboard: [
-      [{ text: '⚡ ساخت DNS', callback_data: `d:g:${cIdx}:${dIdx}:${v6}`, style: 'success' }],
+      [{ text: '⚡ ساخت DNS', callback_data: `d:g:${cIdx}:${dIdx}:${fCode}`, style: 'success' }],
       [
         {
-          text: v6 === 1 ? '🟢 IPv6: روشن (تغییر)' : '🔴 IPv6: خاموش (تغییر)',
+          text: flags.v6 ? '🟢 IPv6: روشن' : '🔴 IPv6: خاموش',
           callback_data: `d:r:${cIdx}:${dIdx}:${toggleV6}`,
-          style: v6 === 1 ? 'success' : 'danger',
+          style: flags.v6 ? 'success' : 'danger',
+        },
+        {
+          text: flags.sec ? '🔑 #Secret: ON' : '🔑 #Secret: OFF',
+          callback_data: `d:r:${cIdx}:${dIdx}:${toggleSec}`,
+          style: flags.sec ? 'primary' : undefined,
         },
       ],
       [
         {
           text: '🔙 تغییر DNS',
-          callback_data: `d:d:${cIdx}:${Math.floor(dIdx / PAGE_SIZE)}:${v6}`,
+          callback_data: `d:d:${cIdx}:${Math.floor(dIdx / PAGE_SIZE)}:${fCode}`,
           style: 'danger',
         },
         { text: '🏠 منوی اصلی', callback_data: 'm:home', style: 'danger' },
@@ -879,15 +1023,19 @@ function getDnsConfirmView(cIdx, dIdx, v6) {
   };
 }
 
-function getDnsGeneratedView(cIdx, dIdx, v6) {
+function getDnsGeneratedView(cIdx, dIdx, flagsStr, existingCodes = null) {
   const country = COUNTRIES[cIdx] || COUNTRIES[0];
   const dns = FREE_DNS_OPTIONS[dIdx] || FREE_DNS_OPTIONS[0];
-  const ipv6Enabled = v6 === 1;
-  const { primaryDnsIp, generatedIpv4, ipv6Alpha, ipv6Beta } = generateDnsCodes(
-    country.value,
-    dns.value,
-    ipv6Enabled
-  );
+  const flags = parseDnsFlags(flagsStr);
+  const fCode = formatDnsFlags(flags);
+  const ipv6Enabled = flags.v6 === 1;
+
+  const dnsCodes =
+    existingCodes && existingCodes.ipv6Enabled === ipv6Enabled
+      ? existingCodes
+      : generateDnsCodes(country.value, dns.value, ipv6Enabled);
+
+  const { primaryDnsIp, generatedIpv4, ipv6Alpha, ipv6Beta } = dnsCodes;
 
   const ipv6Block = ipv6Enabled
     ? `〰➰〰〰➰〰〰➰〰〰➰\n` +
@@ -911,15 +1059,17 @@ function getDnsGeneratedView(cIdx, dIdx, v6) {
     `<blockquote expandable>${hashtags}</blockquote>\n` +
     buildFooterLinksHtml();
 
-  const toggleV6 = ipv6Enabled ? 0 : 1;
+  const toggleV6 = formatDnsFlags({ ...flags, v6: ipv6Enabled ? 0 : 1 });
+  const toggleSec = formatDnsFlags({ ...flags, sec: flags.sec ? 0 : 1 });
 
   return {
     text,
+    dnsCodes,
     keyboard: [
       [
         {
           text: '🔄 ساخت کد جدید',
-          callback_data: `d:g:${cIdx}:${dIdx}:${v6}`,
+          callback_data: `d:g:${cIdx}:${dIdx}:${fCode}`,
           style: 'primary',
         },
         {
@@ -930,8 +1080,101 @@ function getDnsGeneratedView(cIdx, dIdx, v6) {
       ],
       [
         {
+          text: '📄 خروجی فایل (.txt)',
+          callback_data: `d:f:${cIdx}:${dIdx}:${fCode}`,
+          style: 'success',
+        },
+        {
+          text: flags.sec ? '🔑 #Secret: ON' : '🔑 #Secret: OFF',
+          callback_data: `d:s:${cIdx}:${dIdx}:${toggleSec}`,
+          style: flags.sec ? 'primary' : undefined,
+        },
+      ],
+      [
+        {
           text: '🔙 بازگشت',
-          callback_data: `d:r:${cIdx}:${dIdx}:${v6}`,
+          callback_data: `d:r:${cIdx}:${dIdx}:${fCode}`,
+          style: 'danger',
+        },
+        { text: '🏠 منوی اصلی', callback_data: 'm:home', style: 'danger' },
+      ],
+    ],
+  };
+}
+
+function getDnsFilenamePromptView(cIdx, dIdx, flagsStr, dnsCodes) {
+  const country = COUNTRIES[cIdx] || COUNTRIES[0];
+  const flags = parseDnsFlags(flagsStr);
+  const fCode = formatDnsFlags(flags);
+  const toggleSec = formatDnsFlags({ ...flags, sec: flags.sec ? 0 : 1 });
+  const previewTxt = generateDnsTxtContent(country, dnsCodes, flags.sec === 1).trim();
+
+  return {
+    text:
+      `📄 <b>خروجی فایل متنی DNS برای ExPickoVPN</b>\n\n` +
+      `🌍 کشور: <b>${country.flag} ${escapeHtml(country.enName)}</b> (<code>#Countery:${country.code}</code>)\n` +
+      `🔑 #Secret: <b>${flags.sec ? 'ON' : 'OFF'}</b>\n` +
+      `📡 IPv6: <b>${flags.v6 ? '🟢 روشن' : '🔴 خاموش'}</b>\n\n` +
+      `📋 پیش‌نمایش محتوای فایل:\n` +
+      `<pre>${escapeHtml(previewTxt)}</pre>\n\n` +
+      `✍️ لطفاً <b>نام دلخواه</b> فایل خروجی را ارسال کنید:\n` +
+      `<blockquote>• بدون هیچ محدودیتی در کاراکتر یا طول نام\n` +
+      `• پسوند <code>.txt</code> در صورت نبودن به صورت خودکار اضافه می‌شود</blockquote>`,
+    keyboard: [
+      [
+        {
+          text: flags.sec ? '🔑 تغییر #Secret (فعلی: ON)' : '🔑 تغییر #Secret (فعلی: OFF)',
+          callback_data: `d:fs:${cIdx}:${dIdx}:${toggleSec}`,
+          style: flags.sec ? 'primary' : undefined,
+        },
+      ],
+      [
+        {
+          text: '🎲 نام تصادفی و ارسال فایل (.txt)',
+          callback_data: `d:fn:${cIdx}:${dIdx}:${fCode}`,
+          style: 'success',
+        },
+      ],
+      [
+        {
+          text: '🔙 بازگشت به کد DNS',
+          callback_data: `d:b:${cIdx}:${dIdx}:${fCode}`,
+          style: 'danger',
+        },
+        { text: '🏠 منوی اصلی', callback_data: 'm:home', style: 'danger' },
+      ],
+    ],
+  };
+}
+
+function getDnsFileSentView(cIdx, dIdx, flagsStr, fileName) {
+  const country = COUNTRIES[cIdx] || COUNTRIES[0];
+  const flags = parseDnsFlags(flagsStr);
+  const fCode = formatDnsFlags(flags);
+
+  return {
+    text:
+      `✅ <b>فایل متنی DNS ساخته و ارسال شد!</b>\n\n` +
+      `📄 نام فایل: <code>${escapeHtml(fileName)}</code>\n` +
+      `🌍 کشور: <b>${country.flag} ${escapeHtml(country.enName)}</b> (<code>${country.code}</code>)\n` +
+      `🔑 #Secret: <b>${flags.sec ? 'ON' : 'OFF'}</b> · 📡 IPv6: <b>${flags.v6 ? '🟢 روشن' : '🔴 خاموش'}</b>`,
+    keyboard: [
+      [
+        {
+          text: '📄 خروجی با نام دیگر (.txt)',
+          callback_data: `d:f:${cIdx}:${dIdx}:${fCode}`,
+          style: 'success',
+        },
+        {
+          text: '🔄 ساخت کد جدید',
+          callback_data: `d:g:${cIdx}:${dIdx}:${fCode}`,
+          style: 'primary',
+        },
+      ],
+      [
+        {
+          text: '🔙 بازگشت به کد DNS',
+          callback_data: `d:b:${cIdx}:${dIdx}:${fCode}`,
           style: 'danger',
         },
         { text: '🏠 منوی اصلی', callback_data: 'm:home', style: 'danger' },
@@ -1019,8 +1262,8 @@ async function handleTelegramUpdate(token, update, cfg, env) {
         const name = parts[2];
         const cIdx = Number(parts[3] || 0);
         const dPage = Number(parts[4] || 0);
-        const v6 = Number(parts[5] ?? 1);
-        const view = getWgDnsView(name, cIdx, dPage, v6);
+        const flagsStr = parts[5] || '1100';
+        const view = getWgDnsView(name, cIdx, dPage, flagsStr);
         await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
         return;
       }
@@ -1028,8 +1271,8 @@ async function handleTelegramUpdate(token, update, cfg, env) {
         const name = parts[2];
         const cIdx = Number(parts[3] || 0);
         const dIdx = Number(parts[4] || 0);
-        const v6 = Number(parts[5] ?? 1);
-        const view = getWgConfirmView(name, cIdx, dIdx, v6);
+        const flagsStr = parts[5] || '1100';
+        const view = getWgConfirmView(name, cIdx, dIdx, flagsStr);
         await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
         return;
       }
@@ -1037,16 +1280,23 @@ async function handleTelegramUpdate(token, update, cfg, env) {
         const name = parts[2];
         const cIdx = Number(parts[3] || 0);
         const dIdx = Number(parts[4] || 0);
-        const v6 = Number(parts[5] ?? 1);
-        const ipv6Enabled = v6 === 1;
+        const flagsStr = parts[5] || '1100';
+        const flags = parseWgFlags(flagsStr);
+        const fCode = formatWgFlags(flags);
+        const ipv6Enabled = flags.v6 === 1;
         const country = COUNTRIES[cIdx] || COUNTRIES[0];
         const dns = WG_DNS_OPTIONS[dIdx] || WG_DNS_OPTIONS[0];
 
         const { configText, endpoint, mtu, port } = generateWireGuardConfig(
           name,
-          country.value,
+          country,
           dns.value,
-          ipv6Enabled
+          ipv6Enabled,
+          {
+            endpointEnabled: flags.ep === 1,
+            exPickoEnabled: flags.ex === 1,
+            secretEnabled: flags.sec === 1,
+          }
         );
 
         await tgSendDocument(
@@ -1054,8 +1304,13 @@ async function handleTelegramUpdate(token, update, cfg, env) {
           chatId,
           `${name}.conf`,
           configText,
-          buildWireGuardCaption(country)
+          buildWireGuardCaption(country, flags.ex === 1)
         );
+
+        const epSummary = flags.ep ? `<code>${endpoint}</code>` : '<b>غیرفعال</b>';
+        const exSummary = flags.ex
+          ? `🟢 فعال (<code>#Countery: ${country.code}</code> · <code>#secret: ${flags.sec ? 'ON' : 'OFF'}</code>)`
+          : '🔴 خاموش';
 
         await renderSingleMessage(
           token,
@@ -1063,22 +1318,23 @@ async function handleTelegramUpdate(token, update, cfg, env) {
           msgId,
           `✅ <b>فایل کانفیگ ساخته و ارسال شد!</b>\n\n` +
             `📄 فایل: <code>${escapeHtml(name)}.conf</code>\n` +
-            `🌍 کشور: <b>${country.flag} ${escapeHtml(country.enName)}</b>\n` +
+            `🌍 کشور: <b>${country.flag} ${escapeHtml(country.enName)}</b> (<code>${country.code}</code>)\n` +
             `🧭 دی‌ان‌اس: <b>${escapeHtml(dns.label)}</b>\n` +
             `📡 IPv6: <b>${ipv6Enabled ? '🟢 روشن' : '🔴 خاموش'}</b>\n` +
-            `🔗 Endpoint: <code>${endpoint}</code> · MTU: <code>${mtu}</code> · Port: <code>${port}</code>`,
+            `🛡️ هدر ExPickoVPN: ${exSummary}\n` +
+            `🔗 Endpoint: ${epSummary} · MTU: <code>${mtu}</code> · Port: <code>${port}</code>`,
           [
             [
               {
                 text: '🔄 ساخت مجدد کانفیگ',
-                callback_data: `w:g:${name}:${cIdx}:${dIdx}:${v6}`,
+                callback_data: `w:g:${name}:${cIdx}:${dIdx}:${fCode}`,
                 style: 'primary',
               },
             ],
             [
               {
                 text: '🔙 بازگشت',
-                callback_data: `w:r:${name}:${cIdx}:${dIdx}:${v6}`,
+                callback_data: `w:r:${name}:${cIdx}:${dIdx}:${fCode}`,
                 style: 'danger',
               },
               { text: '🏠 منوی اصلی', callback_data: 'm:home', style: 'danger' },
@@ -1093,6 +1349,7 @@ async function handleTelegramUpdate(token, update, cfg, env) {
       const action = parts[1];
       if (action === 'p') {
         const page = Number(parts[2] || 0);
+        await setTransientState(chatId, { mode: 'idle', msgId });
         const view = getDnsCountryListView(page);
         await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
         return;
@@ -1100,24 +1357,102 @@ async function handleTelegramUpdate(token, update, cfg, env) {
       if (action === 'd') {
         const cIdx = Number(parts[2] || 0);
         const dPage = Number(parts[3] || 0);
-        const v6 = Number(parts[4] ?? 1);
-        const view = getDnsProviderView(cIdx, dPage, v6);
+        const flagsStr = parts[4] || '10';
+        await setTransientState(chatId, { mode: 'idle', msgId });
+        const view = getDnsProviderView(cIdx, dPage, flagsStr);
         await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
         return;
       }
       if (action === 'r') {
         const cIdx = Number(parts[2] || 0);
         const dIdx = Number(parts[3] || 0);
-        const v6 = Number(parts[4] ?? 1);
-        const view = getDnsConfirmView(cIdx, dIdx, v6);
+        const flagsStr = parts[4] || '10';
+        await setTransientState(chatId, { mode: 'idle', msgId });
+        const view = getDnsConfirmView(cIdx, dIdx, flagsStr);
         await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
         return;
       }
       if (action === 'g') {
         const cIdx = Number(parts[2] || 0);
         const dIdx = Number(parts[3] || 0);
-        const v6 = Number(parts[4] ?? 1);
-        const view = getDnsGeneratedView(cIdx, dIdx, v6);
+        const flagsStr = parts[4] || '10';
+        const view = getDnsGeneratedView(cIdx, dIdx, flagsStr, null);
+        await setTransientState(chatId, {
+          mode: 'dns_done',
+          msgId,
+          dnsState: { cIdx, dIdx, flagsStr, dnsCodes: view.dnsCodes },
+        });
+        await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
+        return;
+      }
+      if (action === 's' || action === 'b') {
+        const cIdx = Number(parts[2] || 0);
+        const dIdx = Number(parts[3] || 0);
+        const flagsStr = parts[4] || '10';
+        const curState = await getTransientState(chatId);
+        const cachedCodes =
+          curState?.dnsState?.cIdx === cIdx && curState?.dnsState?.dIdx === dIdx
+            ? curState.dnsState.dnsCodes
+            : null;
+        const view = getDnsGeneratedView(cIdx, dIdx, flagsStr, cachedCodes);
+        await setTransientState(chatId, {
+          mode: 'dns_done',
+          msgId,
+          dnsState: { cIdx, dIdx, flagsStr, dnsCodes: view.dnsCodes },
+        });
+        await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
+        return;
+      }
+      if (action === 'f' || action === 'fs') {
+        const cIdx = Number(parts[2] || 0);
+        const dIdx = Number(parts[3] || 0);
+        const flagsStr = parts[4] || '10';
+        const flags = parseDnsFlags(flagsStr);
+        const country = COUNTRIES[cIdx] || COUNTRIES[0];
+        const dns = FREE_DNS_OPTIONS[dIdx] || FREE_DNS_OPTIONS[0];
+        const curState = await getTransientState(chatId);
+        const cachedCodes =
+          curState?.dnsState?.cIdx === cIdx &&
+          curState?.dnsState?.dIdx === dIdx &&
+          curState?.dnsState?.dnsCodes?.ipv6Enabled === (flags.v6 === 1)
+            ? curState.dnsState.dnsCodes
+            : generateDnsCodes(country.value, dns.value, flags.v6 === 1);
+
+        await setTransientState(chatId, {
+          mode: 'await_dns_filename',
+          msgId,
+          dnsState: { cIdx, dIdx, flagsStr, dnsCodes: cachedCodes },
+        });
+        const view = getDnsFilenamePromptView(cIdx, dIdx, flagsStr, cachedCodes);
+        await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
+        return;
+      }
+      if (action === 'fn') {
+        const cIdx = Number(parts[2] || 0);
+        const dIdx = Number(parts[3] || 0);
+        const flagsStr = parts[4] || '10';
+        const flags = parseDnsFlags(flagsStr);
+        const country = COUNTRIES[cIdx] || COUNTRIES[0];
+        const dns = FREE_DNS_OPTIONS[dIdx] || FREE_DNS_OPTIONS[0];
+        const curState = await getTransientState(chatId);
+        const dnsCodes =
+          curState?.dnsState?.cIdx === cIdx &&
+          curState?.dnsState?.dIdx === dIdx &&
+          curState?.dnsState?.dnsCodes?.ipv6Enabled === (flags.v6 === 1)
+            ? curState.dnsState.dnsCodes
+            : generateDnsCodes(country.value, dns.value, flags.v6 === 1);
+
+        const randFileName = `${country.code}-DNS-${randomInRange(100, 9999)}.txt`;
+        const txtContent = generateDnsTxtContent(country, dnsCodes, flags.sec === 1);
+        const caption = buildDnsExportCaption(country, flags.v6 === 1);
+
+        await tgSendDocument(token, chatId, randFileName, txtContent, caption);
+        await setTransientState(chatId, {
+          mode: 'dns_done',
+          msgId,
+          dnsState: { cIdx, dIdx, flagsStr, dnsCodes },
+        });
+        const view = getDnsFileSentView(cIdx, dIdx, flagsStr, randFileName);
         await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
         return;
       }
@@ -1139,6 +1474,31 @@ async function handleTelegramUpdate(token, update, cfg, env) {
 
     const state = await getTransientState(chatId);
     await tgApi(token, 'deleteMessage', { chat_id: chatId, message_id: msg.message_id });
+
+    if (state?.mode === 'await_dns_filename' && state.dnsState) {
+      const { cIdx, dIdx, flagsStr, dnsCodes } = state.dnsState;
+      const flags = parseDnsFlags(flagsStr);
+      const country = COUNTRIES[cIdx] || COUNTRIES[0];
+      const fileName = normalizeDnsExportFileName(text, `${country.code}-DNS-${randomInRange(100, 999)}`);
+      const txtContent = generateDnsTxtContent(country, dnsCodes, flags.sec === 1);
+      const caption = buildDnsExportCaption(country, flags.v6 === 1);
+
+      await tgSendDocument(token, chatId, fileName, txtContent, caption);
+      const view = getDnsFileSentView(cIdx, dIdx, flagsStr, fileName);
+      const nextMsgId = await renderSingleMessage(
+        token,
+        chatId,
+        state?.msgId || null,
+        view.text,
+        view.keyboard
+      );
+      await setTransientState(chatId, {
+        mode: 'dns_done',
+        msgId: nextMsgId,
+        dnsState: { cIdx, dIdx, flagsStr, dnsCodes },
+      });
+      return;
+    }
 
     const isAwaitingName = state?.mode === 'await_wg_name';
     const isColdIsolateValidName =

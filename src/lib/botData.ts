@@ -1,9 +1,13 @@
+export const EXPICKO_APK_URL =
+  'https://github.com/eror-wgd/ExPicko/releases/download/V2.0.0/ExPickoVPN.apk';
+
 export interface CountryOption {
   value: string;
   flag: string;
   faName: string;
   enName: string;
   isPro: boolean;
+  code: string;
   label: string;
 }
 
@@ -13,11 +17,21 @@ export interface DnsProviderOption {
   isPro: boolean;
 }
 
+export interface WireGuardOptions {
+  endpointEnabled?: boolean;
+  exPickoEnabled?: boolean;
+  secretEnabled?: boolean;
+}
+
 export interface WireGuardResult {
   configText: string;
   captionHtml: string;
   fileName: string;
   endpoint: string;
+  endpointEnabled: boolean;
+  exPickoEnabled: boolean;
+  secretEnabled: boolean;
+  countryCode: string;
   addressV4: string;
   addressV6: string;
   mtu: number;
@@ -33,6 +47,20 @@ export interface DnsResult {
   ipv6Alpha?: string;
   ipv6Beta?: string;
   ipv6Enabled: boolean;
+}
+
+export function countryCodeFromFlag(flag: string): string {
+  const letters: string[] = [];
+  for (const ch of flag) {
+    const cp = ch.codePointAt(0);
+    if (cp !== undefined && cp >= 0x1f1e6 && cp <= 0x1f1ff) {
+      letters.push(String.fromCharCode(65 + (cp - 0x1f1e6)));
+    }
+  }
+  if (letters.length === 2) {
+    return letters[0].toUpperCase() + letters[1].toLowerCase();
+  }
+  return 'Xx';
 }
 
 const RAW_COUNTRIES: Array<[string, string, string, string, boolean]> = [
@@ -111,6 +139,7 @@ export const COUNTRIES: CountryOption[] = RAW_COUNTRIES.map(
     faName,
     enName,
     isPro,
+    code: countryCodeFromFlag(flag),
     label: isPro ? `${flag} ${faName} ⭐` : `${flag} ${faName}`,
   })
 );
@@ -213,6 +242,14 @@ export function validateConfigName(raw: string): {
   return { valid: true, sanitized };
 }
 
+export function normalizeDnsExportFileName(raw: string, fallbackBase = 'DNS-Export'): string {
+  const cleaned = raw
+    .replace(/[/\\\0\r\n]/g, '')
+    .trim();
+  const base = !cleaned || /^\.+$/.test(cleaned) ? fallbackBase : cleaned;
+  return base.toLowerCase().endsWith('.txt') ? base : `${base}.txt`;
+}
+
 function randomInRange(min: number, max: number): number {
   return Math.floor(Math.random() * (max - min + 1)) + min;
 }
@@ -238,15 +275,32 @@ export function toBoldItalic(str: string): string {
     .join('');
 }
 
-export function buildWireGuardCaption(country: CountryOption): string {
+export function buildWireGuardCaption(country: CountryOption, exPickoEnabled = false): string {
+  const secondAppLine = exPickoEnabled
+    ? `➢ <a href="${EXPICKO_APK_URL}">${toBoldItalic('Download ExPickoVPN.APK')}</a>\n\n`
+    : `➢ <a href="https://play.google.com/store/apps/details?id=com.zaneschepke.wireguardautotunnel">${toBoldItalic('Download WG Tunnel.APK')}</a>\n\n`;
+
   return (
     `𝗣𝗜𝗖𝗞𝗢 𝗣𝗜𝗡𝗚 𝗦𝗘𝗥𝗩𝗜𝗖𝗘 ࿐࿐\n\n` +
     `Server Country『${country.flag} ${toBoldItalic(country.enName)}』\n\n` +
     `${toBoldItalic('WireGuard config')}\n\n` +
     `𝖯𝗂𝗇𝗀 𝗋𝖺𝗇𝗀𝖾 ２０ᵐˢ &amp;８０ᵐˢ\n\n` +
     `➢ <a href="https://play.google.com/store/apps/details?id=com.wireguard.android">${toBoldItalic('Download WireGuard.APK')}</a>\n\n` +
-    `➢ <a href="https://play.google.com/store/apps/details?id=com.zaneschepke.wireguardautotunnel">${toBoldItalic('Download WG Tunnel.APK')}</a>\n\n` +
+    secondAppLine +
     `<blockquote expandable>#WireGuard\n#WG\n#WgTunnel\n#Free</blockquote>\n` +
+    `<a href="https://t.me/PickoGaming">ᴄʜᴀɴᴇʟ</a> ∣ <a href="https://t.me/picko_gp">ɢʀᴏᴜᴘ</a> ∣ <a href="https://t.me/addlist/hUtH6Ed5TFpjOGE0">ғᴏʟᴅᴇʀ</a>`
+  );
+}
+
+export function buildDnsExportCaption(country: CountryOption, ipv6Enabled: boolean): string {
+  const hashtags = ipv6Enabled ? '#DNS\n#IPV4_IPV6\n#Free' : '#DNS\n#IPV4\n#free';
+  return (
+    `𝗣𝗜𝗖𝗞𝗢 𝗣𝗜𝗡𝗚 𝗦𝗘𝗥𝗩𝗜𝗖𝗘 ࿐࿐\n\n` +
+    `Server Country『${country.flag} ${toBoldItalic(country.enName)}』\n\n` +
+    `𝘿𝙣𝙨 𝘾𝙤𝙙𝙚\n\n` +
+    `𝖯𝗂𝗇𝗀 𝗋𝖺𝗇𝗀𝖾 ２０ᵐˢ &amp;８０ᵐˢ\n\n` +
+    `➢ <a href="${EXPICKO_APK_URL}">${toBoldItalic('Download ExPickoVPN.APK')}</a>\n\n` +
+    `<blockquote expandable>${hashtags}</blockquote>\n` +
     `<a href="https://t.me/PickoGaming">ᴄʜᴀɴᴇʟ</a> ∣ <a href="https://t.me/picko_gp">ɢʀᴏᴜᴘ</a> ∣ <a href="https://t.me/addlist/hUtH6Ed5TFpjOGE0">ғᴏʟᴅᴇʀ</a>`
   );
 }
@@ -255,8 +309,13 @@ export function generateWireGuardConfig(
   name: string,
   country: CountryOption,
   dnsSelected: string,
-  ipv6Enabled: boolean
+  ipv6Enabled: boolean,
+  options: WireGuardOptions = {}
 ): WireGuardResult {
+  const endpointEnabled = options.endpointEnabled ?? true;
+  const exPickoEnabled = options.exPickoEnabled ?? false;
+  const secretEnabled = options.secretEnabled ?? false;
+
   const [ipv4Prefix, ipv6Prefix] = country.value.split('|');
   const part1 = Math.floor(Math.random() * 255);
   const part2 = Math.floor(Math.random() * 255);
@@ -305,26 +364,37 @@ export function generateWireGuardConfig(
     ? `DNS = ${seekV4}, ${seekV6}`
     : `DNS = ${seekV4}`;
 
+  const interfaceHeaderLines = exPickoEnabled
+    ? `#Countery: ${country.code}\n#secret: ${secretEnabled ? 'ON' : 'OFF'}\n`
+    : '';
+
+  const dnsBlock = exPickoEnabled ? `${dnsLine1}\n` : `${dnsLine1}\n${dnsLine2}\n`;
+  const endpointLine = endpointEnabled ? `Endpoint = ${endpoint}:62050\n` : '';
+
   const configText =
     `[Interface]\n` +
+    interfaceHeaderLines +
     `PrivateKey = ${privateKey}\n` +
     `Address = ${addressV4}, ${addressV6}\n` +
     `MTU = ${mtu}\n` +
     `ListenPort = ${port}\n` +
-    `${dnsLine1}\n` +
-    `${dnsLine2}\n\n` +
+    `${dnsBlock}\n` +
     `[Peer]\n` +
     `PublicKey = ${publicKey}\n` +
     `PersistentKeepalive = 25\n` +
     `PreSharedKey = ${preSharedKey}\n` +
-    `Endpoint = ${endpoint}:62050\n` +
+    endpointLine +
     `AllowedIPs = ${allowed1}, ${aloowed2}\n`;
 
   return {
     configText,
-    captionHtml: buildWireGuardCaption(country),
+    captionHtml: buildWireGuardCaption(country, exPickoEnabled),
     fileName: `${name}.conf`,
     endpoint: `${endpoint}:62050`,
+    endpointEnabled,
+    exPickoEnabled,
+    secretEnabled,
+    countryCode: country.code,
     addressV4,
     addressV6,
     mtu,
@@ -363,4 +433,18 @@ export function generateDnsCodes(
     ipv6Beta: ipv6Enabled ? ipv6Beta : undefined,
     ipv6Enabled,
   };
+}
+
+export function generateDnsExportText(result: DnsResult, secretEnabled: boolean): string {
+  const lines = [
+    `#Countery:${result.country.code}`,
+    `#Secret:${secretEnabled ? 'ON' : 'OFF'}`,
+    `Primary: ${result.primaryDnsIp}`,
+    `Secondary: ${result.generatedIpv4}`,
+  ];
+  if (result.ipv6Enabled && result.ipv6Alpha && result.ipv6Beta) {
+    lines.push(`PrimaryIPV6: ${result.ipv6Alpha}`);
+    lines.push(`SecondaryIPV6: ${result.ipv6Beta}`);
+  }
+  return `${lines.join('\n')}\n`;
 }
