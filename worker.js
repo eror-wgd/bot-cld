@@ -444,17 +444,18 @@ function buildFooterLinksHtml() {
 }
 
 function parseWgFlags(raw) {
-  const s = String(raw || '1100');
+  const s = String(raw || '11001');
   return {
     v6: s[0] === '0' ? 0 : 1,
     ep: s[1] === '0' ? 0 : 1,
     ex: s[2] === '1' ? 1 : 0,
     sec: s[3] === '1' ? 1 : 0,
+    al: s[4] === '0' ? 0 : 1,
   };
 }
 
 function formatWgFlags(f) {
-  return `${f.v6 ? 1 : 0}${f.ep ? 1 : 0}${f.ex ? 1 : 0}${f.sec ? 1 : 0}`;
+  return `${f.v6 ? 1 : 0}${f.ep ? 1 : 0}${f.ex ? 1 : 0}${f.sec ? 1 : 0}${f.al === 0 ? 0 : 1}`;
 }
 
 function parseDnsFlags(raw) {
@@ -509,6 +510,7 @@ function buildDnsExportCaption(country, ipv6Enabled) {
 
 function generateWireGuardConfig(name, country, dnsSelected, ipv6Enabled, options = {}) {
   const endpointEnabled = options.endpointEnabled ?? true;
+  const allowedIpsEnabled = options.allowedIpsEnabled ?? true;
   const exPickoEnabled = options.exPickoEnabled ?? false;
   const secretEnabled = options.secretEnabled ?? false;
 
@@ -566,6 +568,7 @@ function generateWireGuardConfig(name, country, dnsSelected, ipv6Enabled, option
 
   const dnsBlock = exPickoEnabled ? `${dnsLine1}\n` : `${dnsLine1}\n${dnsLine2}\n`;
   const endpointLine = endpointEnabled ? `Endpoint = ${endpoint}:62050\n` : '';
+  const allowedIpsLine = allowedIpsEnabled ? `AllowedIPs = ${allowed1}, ${aloowed2}\n` : '';
 
   const configText =
     `[Interface]\n` +
@@ -580,7 +583,7 @@ function generateWireGuardConfig(name, country, dnsSelected, ipv6Enabled, option
     `PersistentKeepalive = 25\n` +
     `PreSharedKey = ${preSharedKey}\n` +
     endpointLine +
-    `AllowedIPs = ${allowed1}, ${aloowed2}\n`;
+    allowedIpsLine;
 
   return { configText, endpoint: `${endpoint}:62050`, mtu, port };
 }
@@ -779,7 +782,7 @@ function getWgCountryView(name, page) {
   const { rows, safePage, totalPages } = buildGridRows(
     COUNTRIES,
     page,
-    (idx) => `w:d:${name}:${idx}:0:1100`,
+    (idx) => `w:d:${name}:${idx}:0:11001`,
     (item) => (item.isPro ? 'primary' : undefined)
   );
   rows.push(buildPaginationRow(safePage, totalPages, (p) => `w:c:${name}:${p}`));
@@ -800,6 +803,7 @@ function getWgCountryView(name, page) {
 function buildWgToggleRows(prefix, flags) {
   const toggleV6 = formatWgFlags({ ...flags, v6: flags.v6 ? 0 : 1 });
   const toggleEp = formatWgFlags({ ...flags, ep: flags.ep ? 0 : 1 });
+  const toggleAl = formatWgFlags({ ...flags, al: flags.al ? 0 : 1 });
   const toggleEx = formatWgFlags({ ...flags, ex: flags.ex ? 0 : 1 });
   const toggleSec = formatWgFlags({ ...flags, sec: flags.sec ? 0 : 1 });
 
@@ -818,6 +822,14 @@ function buildWgToggleRows(prefix, flags) {
 
   const row2 = [
     {
+      text: flags.al ? '🟢 AllowedIPs: فعال' : '🔴 AllowedIPs: غیرفعال',
+      callback_data: `${prefix}:${toggleAl}`,
+      style: flags.al ? 'success' : 'danger',
+    },
+  ];
+
+  const row3 = [
+    {
       text: flags.ex ? '🟢 هدر ExPicko (#Countery/#secret): فعال' : '⚪ هدر ExPicko: خاموش',
       callback_data: `${prefix}:${toggleEx}`,
       style: flags.ex ? 'primary' : undefined,
@@ -825,14 +837,14 @@ function buildWgToggleRows(prefix, flags) {
   ];
 
   if (flags.ex) {
-    row2.push({
+    row3.push({
       text: flags.sec ? '🔑 #secret: ON' : '🔑 #secret: OFF',
       callback_data: `${prefix}:${toggleSec}`,
       style: flags.sec ? 'success' : 'danger',
     });
   }
 
-  return [row1, row2];
+  return [row1, row2, row3];
 }
 
 function getWgDnsView(name, cIdx, dPage, flagsStr) {
@@ -869,6 +881,7 @@ function getWgDnsView(name, cIdx, dPage, flagsStr) {
       `🌍 کشور: <b>${country.flag} ${escapeHtml(country.faName)} · ${escapeHtml(country.enName)}</b> (<code>${country.code}</code>)\n` +
       `📡 IPv6: <b>${flags.v6 ? '🟢 روشن (نسل ۴ + نسل ۶)' : '🔴 خاموش (بدون DNS نسل ۶)'}</b>\n` +
       `🔗 Endpoint: <b>${flags.ep ? '🟢 فعال' : '🔴 غیرفعال (حذف خط Endpoint)'}</b>\n` +
+      `🌐 AllowedIPs: <b>${flags.al ? '🟢 فعال' : '🔴 غیرفعال (حذف خط AllowedIPs)'}</b>\n` +
       `🛡️ هدر ExPickoVPN: ${exSummary}\n\n` +
       `🧭 دی‌ان‌اس مورد نظر خود را انتخاب کنید:`,
     keyboard: rows,
@@ -895,6 +908,7 @@ function getWgConfirmView(name, cIdx, dIdx, flagsStr) {
       `<code>${escapeHtml(dns.value)}</code>\n` +
       `📡 IPv6: <b>${flags.v6 ? '🟢 فعال' : '🔴 غیرفعال (بدون DNS نسل ۶)'}</b>\n` +
       `🔗 Endpoint: <b>${flags.ep ? '🟢 فعال' : '🔴 غیرفعال (بدون Endpoint)'}</b>\n` +
+      `🌐 AllowedIPs: <b>${flags.al ? '🟢 فعال' : '🔴 غیرفعال (بدون AllowedIPs)'}</b>\n` +
       `🛡️ هدر ExPickoVPN: ${exSummary}`,
     keyboard: [
       [
@@ -1262,7 +1276,7 @@ async function handleTelegramUpdate(token, update, cfg, env) {
         const name = parts[2];
         const cIdx = Number(parts[3] || 0);
         const dPage = Number(parts[4] || 0);
-        const flagsStr = parts[5] || '1100';
+        const flagsStr = parts[5] || '11001';
         const view = getWgDnsView(name, cIdx, dPage, flagsStr);
         await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
         return;
@@ -1271,7 +1285,7 @@ async function handleTelegramUpdate(token, update, cfg, env) {
         const name = parts[2];
         const cIdx = Number(parts[3] || 0);
         const dIdx = Number(parts[4] || 0);
-        const flagsStr = parts[5] || '1100';
+        const flagsStr = parts[5] || '11001';
         const view = getWgConfirmView(name, cIdx, dIdx, flagsStr);
         await renderSingleMessage(token, chatId, msgId, view.text, view.keyboard);
         return;
@@ -1280,7 +1294,7 @@ async function handleTelegramUpdate(token, update, cfg, env) {
         const name = parts[2];
         const cIdx = Number(parts[3] || 0);
         const dIdx = Number(parts[4] || 0);
-        const flagsStr = parts[5] || '1100';
+        const flagsStr = parts[5] || '11001';
         const flags = parseWgFlags(flagsStr);
         const fCode = formatWgFlags(flags);
         const ipv6Enabled = flags.v6 === 1;
@@ -1294,6 +1308,7 @@ async function handleTelegramUpdate(token, update, cfg, env) {
           ipv6Enabled,
           {
             endpointEnabled: flags.ep === 1,
+            allowedIpsEnabled: flags.al === 1,
             exPickoEnabled: flags.ex === 1,
             secretEnabled: flags.sec === 1,
           }
@@ -1308,6 +1323,7 @@ async function handleTelegramUpdate(token, update, cfg, env) {
         );
 
         const epSummary = flags.ep ? `<code>${endpoint}</code>` : '<b>غیرفعال</b>';
+        const alSummary = flags.al ? '<b>🟢 فعال</b>' : '<b>🔴 غیرفعال</b>';
         const exSummary = flags.ex
           ? `🟢 فعال (<code>#Countery: ${country.code}</code> · <code>#secret: ${flags.sec ? 'ON' : 'OFF'}</code>)`
           : '🔴 خاموش';
@@ -1320,7 +1336,7 @@ async function handleTelegramUpdate(token, update, cfg, env) {
             `📄 فایل: <code>${escapeHtml(name)}.conf</code>\n` +
             `🌍 کشور: <b>${country.flag} ${escapeHtml(country.enName)}</b> (<code>${country.code}</code>)\n` +
             `🧭 دی‌ان‌اس: <b>${escapeHtml(dns.label)}</b>\n` +
-            `📡 IPv6: <b>${ipv6Enabled ? '🟢 روشن' : '🔴 خاموش'}</b>\n` +
+            `📡 IPv6: <b>${ipv6Enabled ? '🟢 روشن' : '🔴 خاموش'}</b> · 🌐 AllowedIPs: ${alSummary}\n` +
             `🛡️ هدر ExPickoVPN: ${exSummary}\n` +
             `🔗 Endpoint: ${epSummary} · MTU: <code>${mtu}</code> · Port: <code>${port}</code>`,
           [

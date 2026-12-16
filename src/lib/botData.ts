@@ -19,6 +19,7 @@ export interface DnsProviderOption {
 
 export interface WireGuardOptions {
   endpointEnabled?: boolean;
+  allowedIpsEnabled?: boolean;
   exPickoEnabled?: boolean;
   secretEnabled?: boolean;
 }
@@ -29,6 +30,7 @@ export interface WireGuardResult {
   fileName: string;
   endpoint: string;
   endpointEnabled: boolean;
+  allowedIpsEnabled: boolean;
   exPickoEnabled: boolean;
   secretEnabled: boolean;
   countryCode: string;
@@ -313,6 +315,7 @@ export function generateWireGuardConfig(
   options: WireGuardOptions = {}
 ): WireGuardResult {
   const endpointEnabled = options.endpointEnabled ?? true;
+  const allowedIpsEnabled = options.allowedIpsEnabled ?? true;
   const exPickoEnabled = options.exPickoEnabled ?? false;
   const secretEnabled = options.secretEnabled ?? false;
 
@@ -370,6 +373,7 @@ export function generateWireGuardConfig(
 
   const dnsBlock = exPickoEnabled ? `${dnsLine1}\n` : `${dnsLine1}\n${dnsLine2}\n`;
   const endpointLine = endpointEnabled ? `Endpoint = ${endpoint}:62050\n` : '';
+  const allowedIpsLine = allowedIpsEnabled ? `AllowedIPs = ${allowed1}, ${aloowed2}\n` : '';
 
   const configText =
     `[Interface]\n` +
@@ -384,7 +388,7 @@ export function generateWireGuardConfig(
     `PersistentKeepalive = 25\n` +
     `PreSharedKey = ${preSharedKey}\n` +
     endpointLine +
-    `AllowedIPs = ${allowed1}, ${aloowed2}\n`;
+    allowedIpsLine;
 
   return {
     configText,
@@ -392,6 +396,7 @@ export function generateWireGuardConfig(
     fileName: `${name}.conf`,
     endpoint: `${endpoint}:62050`,
     endpointEnabled,
+    allowedIpsEnabled,
     exPickoEnabled,
     secretEnabled,
     countryCode: country.code,

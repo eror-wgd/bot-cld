@@ -42,6 +42,7 @@ type ScreenState =
       ep: 0 | 1;
       ex: 0 | 1;
       sec: 0 | 1;
+      al: 0 | 1;
     }
   | {
       kind: 'wg_confirm';
@@ -52,6 +53,7 @@ type ScreenState =
       ep: 0 | 1;
       ex: 0 | 1;
       sec: 0 | 1;
+      al: 0 | 1;
     }
   | {
       kind: 'wg_done';
@@ -62,6 +64,7 @@ type ScreenState =
       ep: 0 | 1;
       ex: 0 | 1;
       sec: 0 | 1;
+      al: 0 | 1;
       result: WireGuardResult;
     }
   | { kind: 'dns_country'; page: number }
@@ -194,12 +197,13 @@ export const TelegramSimulator: React.FC = () => {
     }
 
     const parseWgFlags = (raw?: string) => {
-      const s = raw || '1100';
+      const s = raw || '11001';
       return {
         v6: (s[0] === '0' ? 0 : 1) as 0 | 1,
         ep: (s[1] === '0' ? 0 : 1) as 0 | 1,
         ex: (s[2] === '1' ? 1 : 0) as 0 | 1,
         sec: (s[3] === '1' ? 1 : 0) as 0 | 1,
+        al: (s[4] === '0' ? 0 : 1) as 0 | 1,
       };
     };
 
@@ -230,7 +234,7 @@ export const TelegramSimulator: React.FC = () => {
         pushTrace(
           'editMessageText',
           cb,
-          `انتخاب DNS (IPv6=${flags.v6}, EP=${flags.ep}, ExPicko=${flags.ex}, Sec=${flags.sec})`
+          `انتخاب DNS (IPv6=${flags.v6}, EP=${flags.ep}, AllowedIPs=${flags.al}, ExPicko=${flags.ex})`
         );
         return;
       }
@@ -252,6 +256,7 @@ export const TelegramSimulator: React.FC = () => {
         const dns = WG_DNS_OPTIONS[dIdx] || WG_DNS_OPTIONS[0];
         const result = generateWireGuardConfig(name, country, dns.value, flags.v6 === 1, {
           endpointEnabled: flags.ep === 1,
+          allowedIpsEnabled: flags.al === 1,
           exPickoEnabled: flags.ex === 1,
           secretEnabled: flags.sec === 1,
         });
@@ -529,7 +534,7 @@ export const TelegramSimulator: React.FC = () => {
               <button
                 key={start + idx}
                 type="button"
-                onClick={() => handleCallback(`w:d:${screen.name}:${start + idx}:0:1100`)}
+                onClick={() => handleCallback(`w:d:${screen.name}:${start + idx}:0:11001`)}
                 className={`truncate rounded-lg px-1.5 py-2 text-[10px] font-medium transition-colors ${btnStyleClass(c.isPro ? 'primary' : 'default')}`}
                 title={c.label}
               >
@@ -576,7 +581,8 @@ export const TelegramSimulator: React.FC = () => {
       );
     }
 
-    const fmtWg = (v6: 0 | 1, ep: 0 | 1, ex: 0 | 1, sec: 0 | 1) => `${v6}${ep}${ex}${sec}`;
+    const fmtWg = (v6: 0 | 1, ep: 0 | 1, ex: 0 | 1, sec: 0 | 1, al: 0 | 1) =>
+      `${v6}${ep}${ex}${sec}${al}`;
     const fmtDns = (v6: 0 | 1, sec: 0 | 1) => `${v6}${sec}`;
 
     if (screen.kind === 'wg_dns') {
@@ -585,11 +591,12 @@ export const TelegramSimulator: React.FC = () => {
       const slice = WG_DNS_OPTIONS.slice(start, start + PAGE_SIZE);
       const prev = screen.dPage > 0 ? screen.dPage - 1 : totalPages - 1;
       const next = screen.dPage < totalPages - 1 ? screen.dPage + 1 : 0;
-      const fCur = fmtWg(screen.v6, screen.ep, screen.ex, screen.sec);
-      const fV6 = fmtWg(screen.v6 ? 0 : 1, screen.ep, screen.ex, screen.sec);
-      const fEp = fmtWg(screen.v6, screen.ep ? 0 : 1, screen.ex, screen.sec);
-      const fEx = fmtWg(screen.v6, screen.ep, screen.ex ? 0 : 1, screen.sec);
-      const fSec = fmtWg(screen.v6, screen.ep, screen.ex, screen.sec ? 0 : 1);
+      const fCur = fmtWg(screen.v6, screen.ep, screen.ex, screen.sec, screen.al);
+      const fV6 = fmtWg(screen.v6 ? 0 : 1, screen.ep, screen.ex, screen.sec, screen.al);
+      const fEp = fmtWg(screen.v6, screen.ep ? 0 : 1, screen.ex, screen.sec, screen.al);
+      const fAl = fmtWg(screen.v6, screen.ep, screen.ex, screen.sec, screen.al ? 0 : 1);
+      const fEx = fmtWg(screen.v6, screen.ep, screen.ex ? 0 : 1, screen.sec, screen.al);
+      const fSec = fmtWg(screen.v6, screen.ep, screen.ex, screen.sec ? 0 : 1, screen.al);
 
       return (
         <div className="space-y-1.5">
@@ -617,6 +624,17 @@ export const TelegramSimulator: React.FC = () => {
               {screen.ep === 1 ? '🟢 Endpoint: فعال' : '🔴 Endpoint: غیرفعال'}
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() =>
+              handleCallback(`w:d:${screen.name}:${screen.cIdx}:${screen.dPage}:${fAl}`)
+            }
+            className={`w-full rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass(
+              screen.al === 1 ? 'success' : 'danger'
+            )}`}
+          >
+            {screen.al === 1 ? '🟢 AllowedIPs: فعال' : '🔴 AllowedIPs: غیرفعال'}
+          </button>
           <div className={`grid gap-1.5 ${screen.ex === 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
             <button
               type="button"
@@ -708,11 +726,12 @@ export const TelegramSimulator: React.FC = () => {
     }
 
     if (screen.kind === 'wg_confirm') {
-      const fCur = fmtWg(screen.v6, screen.ep, screen.ex, screen.sec);
-      const fV6 = fmtWg(screen.v6 ? 0 : 1, screen.ep, screen.ex, screen.sec);
-      const fEp = fmtWg(screen.v6, screen.ep ? 0 : 1, screen.ex, screen.sec);
-      const fEx = fmtWg(screen.v6, screen.ep, screen.ex ? 0 : 1, screen.sec);
-      const fSec = fmtWg(screen.v6, screen.ep, screen.ex, screen.sec ? 0 : 1);
+      const fCur = fmtWg(screen.v6, screen.ep, screen.ex, screen.sec, screen.al);
+      const fV6 = fmtWg(screen.v6 ? 0 : 1, screen.ep, screen.ex, screen.sec, screen.al);
+      const fEp = fmtWg(screen.v6, screen.ep ? 0 : 1, screen.ex, screen.sec, screen.al);
+      const fAl = fmtWg(screen.v6, screen.ep, screen.ex, screen.sec, screen.al ? 0 : 1);
+      const fEx = fmtWg(screen.v6, screen.ep, screen.ex ? 0 : 1, screen.sec, screen.al);
+      const fSec = fmtWg(screen.v6, screen.ep, screen.ex, screen.sec ? 0 : 1, screen.al);
 
       return (
         <div className="space-y-1.5">
@@ -749,6 +768,17 @@ export const TelegramSimulator: React.FC = () => {
               {screen.ep === 1 ? '🟢 Endpoint: فعال' : '🔴 Endpoint: غیرفعال'}
             </button>
           </div>
+          <button
+            type="button"
+            onClick={() =>
+              handleCallback(`w:r:${screen.name}:${screen.cIdx}:${screen.dIdx}:${fAl}`)
+            }
+            className={`w-full rounded-lg px-2 py-2 text-[11px] font-medium transition-colors ${btnStyleClass(
+              screen.al === 1 ? 'success' : 'danger'
+            )}`}
+          >
+            {screen.al === 1 ? '🟢 AllowedIPs: فعال' : '🔴 AllowedIPs: غیرفعال'}
+          </button>
           <div className={`grid gap-1.5 ${screen.ex === 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
             <button
               type="button"
@@ -802,7 +832,7 @@ export const TelegramSimulator: React.FC = () => {
     }
 
     if (screen.kind === 'wg_done') {
-      const fCur = fmtWg(screen.v6, screen.ep, screen.ex, screen.sec);
+      const fCur = fmtWg(screen.v6, screen.ep, screen.ex, screen.sec, screen.al);
       return (
         <div className="space-y-1.5">
           <button
@@ -1568,6 +1598,12 @@ export const TelegramSimulator: React.FC = () => {
                     </span>
                   </div>
                   <div className="text-slate-300">
+                    🌐 AllowedIPs:{' '}
+                    <span className="font-semibold text-white">
+                      {screen.al === 1 ? '🟢 فعال' : '🔴 غیرفعال (حذف خط AllowedIPs)'}
+                    </span>
+                  </div>
+                  <div className="text-slate-300">
                     🛡️ هدر ExPickoVPN:{' '}
                     <span className="font-semibold text-white">
                       {screen.ex === 1
@@ -1622,6 +1658,12 @@ export const TelegramSimulator: React.FC = () => {
                     </span>
                   </div>
                   <div>
+                    🌐 AllowedIPs:{' '}
+                    <span className="font-semibold text-white">
+                      {screen.al === 1 ? '🟢 فعال' : '🔴 غیرفعال (بدون خط AllowedIPs)'}
+                    </span>
+                  </div>
+                  <div>
                     🛡️ هدر ExPickoVPN:{' '}
                     <span className="font-semibold text-white">
                       {screen.ex === 1
@@ -1647,6 +1689,10 @@ export const TelegramSimulator: React.FC = () => {
                     📡 IPv6:{' '}
                     <span className="font-semibold text-white">
                       {screen.v6 === 1 ? '🟢 روشن' : '🔴 خاموش (بدون DNS نسل ۶)'}
+                    </span>{' '}
+                    · 🌐 AllowedIPs:{' '}
+                    <span className="font-semibold text-white">
+                      {screen.al === 1 ? '🟢 فعال' : '🔴 غیرفعال'}
                     </span>
                   </div>
                   <div>
