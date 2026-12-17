@@ -76,8 +76,7 @@ const RAW_COUNTRIES = [
   ['95.58|2a09:880', '🇰🇿', 'قزاقستان', 'Kazakhstan', false],
 ];
 
-const EXPICKO_APK_URL =
-  'https://github.com/eror-wgd/ExPicko/releases/download/V2.0.0/ExPickoVPN.apk';
+const EXPICKO_APK_URL = 'https://github.com/eror-wgd/ExPicko/releases';
 
 function countryCodeFromFlag(flag) {
   const letters = [];

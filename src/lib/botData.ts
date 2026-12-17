@@ -1,5 +1,4 @@
-export const EXPICKO_APK_URL =
-  'https://github.com/eror-wgd/ExPicko/releases/download/V2.0.0/ExPickoVPN.apk';
+export const EXPICKO_APK_URL = 'https://github.com/eror-wgd/ExPicko/releases';
 
 export interface CountryOption {
   value: string;
